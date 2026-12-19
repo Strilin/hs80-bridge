@@ -12,6 +12,7 @@ import wx
 from . import __version__, bragi, i18n, icue, icue_ui, settings
 from .audio import HeadsetAudio, set_app_muted
 from .i18n import tr
+from .presets_dialog import PresetsDialog
 from .speech import Speech
 
 log = logging.getLogger(__name__)
@@ -34,6 +35,7 @@ class Frame(wx.Frame):
         self.ui_worker = ThreadPoolExecutor(max_workers=1)  # work in iCUE's window
         self.icue_settings = None  # read from iCUE's window: mic_boost, voice_prompts, firmware_update
         self.mic_boost_timer = None
+        self.icue_restarting = False  # we stop and start iCUE ourselves
         self.headset = None
         self.connecting = False
         self.link_state = "unknown"  # what we last announced: None / "off" / Link
@@ -105,6 +107,9 @@ class Frame(wx.Frame):
         self.eq.Bind(wx.EVT_CHOICE, self.on_eq)
         self.eq_text = self._labelled(panel, sizer, "label.eq_bands", lambda: wx.TextCtrl(
             panel, style=wx.TE_MULTILINE | wx.TE_READONLY, size=(-1, 70)))
+        self.presets_button = wx.Button(panel, label=tr("label.presets"))
+        self.presets_button.Bind(wx.EVT_BUTTON, self.on_presets)
+        sizer.Add(self.presets_button, 0, wx.ALL, 8)
 
         self.sidetone_on = wx.CheckBox(panel, label=tr("label.sidetone_on"))
         self.sidetone_on.Bind(wx.EVT_CHECKBOX, self.on_sidetone_on)
@@ -243,6 +248,8 @@ class Frame(wx.Frame):
         self.refresh_controls()
 
     def on_icue_changed(self):
+        if self.icue_restarting:
+            return  # a planned restart: no announcements, the headset mode is left to iCUE
         if self.icue_running:
             self.speak(tr("say.icue_started"))
             if self.headset:
@@ -345,7 +352,52 @@ class Frame(wx.Frame):
                 self.eq.SetSelection(ids.index(saved[0]))
                 self.show_bands(saved[0])
 
-    def load_eq(self):
+    def on_presets(self, _event):
+        try:
+            presets, _ = icue.load_library()
+        except Exception:
+            log.exception("preset library")
+            wx.MessageBox(tr("presets.unreadable"), tr("app_title"), wx.ICON_ERROR, self)
+            return
+        with PresetsDialog(self, presets, self.eq_active) as dlg:
+            if dlg.ShowModal() != wx.ID_OK:
+                return
+            new_presets, active = dlg.result()
+        self.save_presets(new_presets, active)
+
+    def save_presets(self, presets, active):
+        self.icue_restarting = True
+        self.refresh_controls()
+        self.speak(tr("say.presets_saving"), interrupt=True)
+        name = next((p["name"] for p in presets if p["id"] == active), None)
+
+        def work():
+            try:
+                automation = icue.restart_with(lambda: icue.save_library(presets))
+                device = automation.eq_device()
+                if active and device:
+                    time.sleep(2)
+                    automation.activate_eq_preset(device[0], active)
+                ok = True
+            except Exception:
+                log.exception("saving presets")
+                ok = False
+            wx.CallAfter(self.presets_saved, ok, active, name)
+
+        self.ui_worker.submit(work)
+
+    def presets_saved(self, ok, active, name):
+        self.icue_restarting = False
+        self.icue_running = icue.is_running()
+        if ok and active:
+            self.eq_active = active
+            self.last_eq_press = time.monotonic()
+        self.speak(tr("say.presets_saved", name=name) if ok and name else
+                   tr("say.presets_saved_plain") if ok else tr("say.presets_failed"), interrupt=True)
+        self.load_eq()
+        self.refresh_controls()
+
+    def load_eq(self, attempt=0):
         if not self.icue_running:
             return
 
@@ -353,9 +405,12 @@ class Frame(wx.Frame):
             try:
                 device = self.automation.eq_device()
                 presets = self.automation.eq_presets(device[0]) if device else []
-            except icue.SdkError:
-                log.exception("EQ list")
+            except icue.SdkError as e:
+                log.warning("EQ list (attempt %d): %s", attempt + 1, e)
                 device, presets = None, []
+                if attempt < 5:  # iCUE may still be starting
+                    wx.CallAfter(wx.CallLater, 5000, self.load_eq, attempt + 1)
+                    return
             wx.CallAfter(self.on_eq_loaded, device, presets, icue.preset_bands())
 
         threading.Thread(target=work, daemon=True).start()
@@ -515,6 +570,7 @@ class Frame(wx.Frame):
         self.mic_boost.Enable(from_icue)
         self.voice_prompts.Enable(from_icue)
         self.firmware_button.Enable(self.icue_running)
+        self.presets_button.Enable(self.icue_running and not self.icue_restarting)
         if from_icue:
             if wx.Window.FindFocus() is not self.mic_boost:
                 self.mic_boost.SetValue(self.icue_settings["mic_boost"])
@@ -531,7 +587,7 @@ class Frame(wx.Frame):
         wx.MessageBox(tr("language.restart"), tr("app_title"), parent=self)
 
     # --- settings in iCUE's window ----------------------------------------------------------
-    def load_icue_settings(self):
+    def load_icue_settings(self, attempt=0):
         if not self.icue_running:
             return
 
@@ -541,6 +597,9 @@ class Frame(wx.Frame):
             except Exception:
                 log.exception("reading iCUE settings")
                 result = None
+                if attempt < 3:  # iCUE may still be starting
+                    wx.CallAfter(wx.CallLater, 8000, self.load_icue_settings, attempt + 1)
+                    return
             wx.CallAfter(self.on_icue_settings, result)
 
         self.ui_worker.submit(work)

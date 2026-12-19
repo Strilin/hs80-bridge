@@ -66,6 +66,9 @@ def _visible(ctrl):
 class Session:
     """with Session() as win: ... shows iCUE's window for the work, restores it afterwards."""
 
+    def __init__(self, keep_open=False):
+        self.keep_open = keep_open  # leave the window up, e.g. for the firmware update dialog
+
     def __enter__(self):
         self._init = auto.UIAutomationInitializerInThread()
         win = _find_window()
@@ -93,7 +96,9 @@ class Session:
 
     def __exit__(self, *exc):
         try:
-            if self.prior == "closed":
+            if self.keep_open:
+                pass
+            elif self.prior == "closed":
                 user32.PostMessageW(self.hwnd, WM_CLOSE, 0, 0)  # back to the tray
             elif self.prior == "minimized":
                 user32.ShowWindow(self.hwnd, SW_SHOWMINNOACTIVE)
@@ -200,10 +205,12 @@ def firmware_offer():
         return _firmware_offer(win)
 
 
-def update_firmware(report, timeout=900):
-    """Press iCUE's "Update Now" and pass every new text iCUE shows to report(text) until the
-    offer is gone or the time runs out. Only ever called after the user asked for it."""
-    with Session() as win:
+def update_firmware(report, timeout=300):
+    """Press iCUE's "Update Now", then leave iCUE's window open: iCUE asks further questions in
+    its own dialog. New texts in the window are passed to report(text) for a while. Whether the
+    update succeeded is decided by the caller from the device's firmware version.
+    Only ever called after the user asked for it."""
+    with Session(keep_open=True) as win:
         button = win.ButtonControl(searchDepth=6, Name="Update Now")
         if not button.Exists(3):
             raise UiError("no firmware update offered")
@@ -213,22 +220,20 @@ def update_firmware(report, timeout=900):
         end = time.time() + timeout
         while time.time() < end:
             time.sleep(2)
-            for text in _texts(win):
+            for text in _texts(win, values_only=True):
                 if text not in seen:
                     seen.add(text)
                     log.info("firmware screen: %s", text)
                     report(text)
-            if not _firmware_offer(win) and not win.ButtonControl(searchDepth=6, Name="Update Now").Exists(0):
-                return True
-        return False
+        return None
 
 
-def _texts(win):
+def _texts(win, values_only=False):
     texts = []
     for c in _walk(win):
         if not _visible(c):
             continue
-        if c.Name:
+        if c.Name and not (values_only and c.ControlTypeName == "ButtonControl"):
             texts.append(c.Name)
         if c.ControlTypeName in ("EditControl", "TextControl"):
             try:
@@ -238,4 +243,3 @@ def _texts(win):
             if value:
                 texts.append(value)
     return texts
-
