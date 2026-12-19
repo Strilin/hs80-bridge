@@ -104,5 +104,20 @@
   "say.started_in_tray": "HS80 Bridge started.",
   "control.not_connected": "The headset is not connected.",
   "say.firmware_progress": "Updating: {percent} percent.",
-  "say.firmware_failed": "The firmware update did not finish. Check iCUE, or try again."
+  "say.firmware_failed": "The firmware update did not finish. Check iCUE, or try again.",
+
+  "label.setup": "Install iCUE…",
+  "say.icue_missing": "iCUE is not installed. It is needed for sound presets and Mic Boost; install it with the Install iCUE button on the General tab.",
+  "say.setup_needed": "iCUE lacks HS80 support. Add it with the Install iCUE button on the General tab.",
+  "setup.ask": "HS80 Bridge now installs what is missing: iCUE (Corsair's program, about 500 MB to download) and the HS80 support (audio driver, sound presets, voice prompts).\n\nSwitch the headset on first: iCUE chooses what to install from the devices it finds.\n\nWindows will ask for administrator rights; accept. The installation takes a few minutes and the program tells you how far it is; afterwards the computer has to be restarted.\n\nStart?",
+  "setup.downloading": "Downloading and installing iCUE. This can take several minutes. If Windows asks for permission, accept.",
+  "setup.icue_done": "iCUE is installed.",
+  "setup.package": "Installing the HS80 support. If Windows asks for permission, accept.",
+  "setup.refused": "Administrator rights were not given; the installation stopped.",
+  "setup.no_winget": "Installing needs the Windows package manager (winget), which this computer does not have.",
+  "setup.icue_failed": "Installing iCUE failed. Details are in the program's log.",
+  "setup.package_failed": "Installing the HS80 support failed.",
+  "say.setup_done": "Installation finished.",
+  "say.setup_restart": "Installation finished. Restart the computer.",
+  "setup.restart": "Installation finished. Corsair's audio driver works only after a restart: restart the computer when convenient."
 }

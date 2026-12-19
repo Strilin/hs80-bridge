@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import wx
 
-from . import __version__, autostart, bragi, i18n, icue, icue_ui, settings, tray
+from . import __version__, autostart, bragi, i18n, icue, icue_setup, icue_ui, settings, tray
 from .audio import HeadsetAudio, set_app_muted
 from .i18n import tr
 from .presets_dialog import PresetsDialog
@@ -61,6 +61,8 @@ class Frame(wx.Frame):
         self._build_menu()
         self._build_controls()
         self.tray = tray.Tray(self)
+        self.setup_running = False
+        threading.Thread(target=self.check_setup, daemon=True).start()
         self.Bind(wx.EVT_CLOSE, self.on_close)
         self.Bind(wx.EVT_CHAR_HOOK, self.on_key)
         self.timer = wx.Timer(self)
@@ -136,6 +138,9 @@ class Frame(wx.Frame):
         self.autostart = self._check(page, sizer, "label.autostart", self.on_autostart)
         self.autostart.SetValue(autostart.is_enabled())
         self.firmware_button = self._button(page, sizer, "label.firmware", self.on_firmware)
+        self.setup_button = self._button(page, sizer, "label.setup", self.on_setup)
+        self.setup_button.Hide()
+        self.general_sizer = sizer
 
         page, sizer = self._page("tab.sound")
         self.eq = self._labelled(page, sizer, "label.eq", lambda: wx.Choice(page))
@@ -346,8 +351,12 @@ class Frame(wx.Frame):
     # --- equalizer through iCUE --------------------------------------------------------------
     def on_short_press(self):
         """iCUE moves to the next EQ preset on a short press of the dial; it says nothing,
-        and saves the change only much later, so we follow its order ourselves."""
-        if not self.icue_running or not self.eq_presets or self.eq_active is None:
+        and saves the change only much later, so we follow its order ourselves.
+        Without iCUE the press speaks a short status instead (chosen in testing)."""
+        if not self.icue_running:
+            self.speak_short_status()
+            return
+        if not self.eq_presets or self.eq_active is None:
             return
         ids = [pid for pid, _ in self.eq_presets]
         if self.eq_active not in ids:
@@ -563,6 +572,64 @@ class Frame(wx.Frame):
         text = "\n".join(self.status_lines())
         if self.status.GetValue() != text:
             self.status.SetValue(text)
+
+    def speak_short_status(self):
+        if self.info.get("battery") is None:
+            return
+        parts = [tr("say.battery", percent=self.battery_percent())]
+        if self.info.get("charging"):
+            parts.append(tr("say.charging"))
+        parts.append(tr("say.mic_off" if self.info.get("mic_up") else "say.mic_on"))
+        self.speak(" ".join(parts), interrupt=True)
+
+    # --- installing iCUE ---------------------------------------------------------------------
+    def check_setup(self):
+        try:
+            missing = not icue_setup.installed() or icue_setup.hs80_package_installed() is False
+        except Exception:
+            log.exception("setup check")
+            missing = False
+        wx.CallAfter(self.on_setup_checked, missing)
+
+    def on_setup_checked(self, missing):
+        self.setup_button.Show(missing)
+        self.general_sizer.Layout()
+        if missing:
+            key = "say.setup_needed" if icue_setup.installed() else "say.icue_missing"
+            self.speak(tr(key))
+
+    def on_setup(self, _event):
+        if self.setup_running:
+            return
+        if wx.MessageBox(tr("setup.ask"), tr("app_title"), wx.YES_NO | wx.ICON_QUESTION, self) != wx.YES:
+            return
+        self.setup_running = True
+        self.setup_button.Disable()
+        say = lambda key: wx.CallAfter(self.speak, tr(key), True)
+
+        def work():
+            try:
+                result = icue_setup.setup(say)
+            except Exception:
+                log.exception("setup")
+                result = "failed"
+            wx.CallAfter(self.setup_done, result)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def setup_done(self, result):
+        self.setup_running = False
+        self.setup_button.Enable()
+        log.info("setup result: %s", result)
+        if result == "failed":
+            return
+        self.setup_button.Hide()
+        self.general_sizer.Layout()
+        if result == "restart":
+            self.speak(tr("say.setup_restart"), interrupt=True)
+            wx.MessageBox(tr("setup.restart"), tr("app_title"), wx.ICON_INFORMATION, self)
+        else:
+            self.speak(tr("say.setup_done"), interrupt=True)
 
     def speak_status(self):
         self.speak(" ".join(self.status_lines()), interrupt=True)
