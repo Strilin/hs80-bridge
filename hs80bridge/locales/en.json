@@ -128,8 +128,11 @@
   "say.rx_switching": "The receiver is switching. The connection drops for a few seconds.",
   "say.rx_mode_done": "Receiver mode: {mode}.",
   "say.rx_mode_failed": "The receiver mode could not be changed.",
-  "pair.ask": "Pairing is needed when the headset does not connect to the receiver (for example with a new receiver).\n\nThe program presses iCUE's pair button and reads out what iCUE asks for. The headset is silent while pairing.\n\nStart?",
-  "say.pair_started": "Pairing starts. Listen to what iCUE asks.",
+  "pair.ask": "Pairing is needed when the headset does not connect to the receiver (for example with a new receiver).\n\niCUE pairs over the cable: keep the receiver plugged in and also connect the headset to the computer with a USB cable. The program waits for the cable (up to 5 minutes), then starts the pairing and reads out what iCUE shows.\n\nStart?",
+  "say.pair_started": "Pairing starts.",
   "say.pair_ended": "Stopped following the pairing. The Status field shows whether the headset is connected.",
-  "say.pair_failed": "Pairing could not be started."
+  "say.pair_failed": "Pairing could not be started.",
+  "pair.instructions": "iCUE asks: keep the receiver plugged in and connect the headset to the computer with a USB cable. Waiting for the cable.",
+  "pair.starting": "The headset is connected by cable. Pairing starts.",
+  "say.pair_timeout": "No cable within five minutes; pairing stopped."
 }

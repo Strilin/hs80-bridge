@@ -227,8 +227,12 @@ def set_receiver_mode(mode: str):
         return next((n for n, c in radios.items() if c.GetSelectionItemPattern().IsSelected), None)
 
 
-def pair_receiver(report, timeout=90):
-    """Press "Pair" next to "USB Wireless Receiver Pairing"; texts iCUE then shows go to report()."""
+def pair_receiver(report, timeout=300):
+    """Measured on iCUE 5.54: "Pair" next to "USB Wireless Receiver Pairing" opens a panel:
+    "Connect all the devices you want to pair with a USB cable including the unpaired devices",
+    "Connect the SLIPSTREAM WIRELESS USB Receiver.", and "Cancel" / "Start Process"; the latter is
+    disabled until a device is connected by cable. report(key_or_text, is_key) speaks; returns
+    "started", "timeout" (cancelled) or raises UiError."""
     with Session(keep_open=True) as win:
         open_receiver_page(win)
         label = next((c for c in _walk(win) if c.ControlTypeName == "TextControl"
@@ -240,17 +244,34 @@ def pair_receiver(report, timeout=90):
                    and abs(c.BoundingRectangle.top - top) < 20 and _visible(c)]
         if not buttons:
             raise UiError("pair button not found")
-        seen = set(_texts(win))
         log.warning("receiver pairing started by the user")
-        _click(win, buttons[0], 1)
+        _click(win, buttons[0], 2)
+        start = win.ButtonControl(searchDepth=12, Name="Start Process")
+        if not start.Exists(5):
+            raise UiError("pairing panel did not appear")
+        report("pair.instructions", True)
         end = time.time() + timeout
+        while time.time() < end:
+            if start.Exists(0) and start.IsEnabled:
+                break
+            time.sleep(1)
+        else:
+            cancel = win.ButtonControl(searchDepth=12, Name="Cancel")
+            if cancel.Exists(1):
+                _click(win, cancel, 1)
+            return "timeout"
+        report("pair.starting", True)
+        seen = set(_texts(win))
+        _click(win, start, 2)
+        end = time.time() + 120
         while time.time() < end:
             for text in _texts(win):
                 if text not in seen:
                     seen.add(text)
                     log.info("pairing screen: %s", text)
-                    report(text)
+                    report(text, False)
             time.sleep(1.5)
+        return "started"
 
 
 BRIGHTNESS_MAX = 182  # iCUE's brightness slider runs 0..182

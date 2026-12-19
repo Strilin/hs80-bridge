@@ -128,8 +128,11 @@
   "say.rx_switching": "A vevőegység átvált. A kapcsolat néhány másodpercre megszakad.",
   "say.rx_mode_done": "A vevőegység üzemmódja: {mode}.",
   "say.rx_mode_failed": "A vevőegység üzemmódját nem sikerült átállítani.",
-  "pair.ask": "A párosítás akkor kell, ha a fejhallgató nem kapcsolódik a vevőegységhez (például új vevőegységnél).\n\nA program megnyomja az iCUE párosítás gombját, és felolvassa, amit az iCUE kér. A párosítás alatt a fejhallgató nem szól.\n\nKezded?",
-  "say.pair_started": "Párosítás indul. Figyeld az iCUE kéréseit.",
+  "pair.ask": "A párosítás akkor kell, ha a fejhallgató nem kapcsolódik a vevőegységhez (például új vevőegységnél).\n\nAz iCUE kábelen át párosít: a vevőegység legyen csatlakoztatva, és a fejhallgatót is csatlakoztasd a géphez USB-kábellel. A program megvárja a kábelt (legfeljebb 5 percig), utána elindítja a párosítást, és felolvassa, amit az iCUE kiír.\n\nKezded?",
+  "say.pair_started": "Párosítás indul.",
   "say.pair_ended": "A párosítás figyelése véget ért. Az Állapot mezőben látod, csatlakozik-e a fejhallgató.",
-  "say.pair_failed": "A párosítást nem sikerült elindítani."
+  "say.pair_failed": "A párosítást nem sikerült elindítani.",
+  "pair.instructions": "Az iCUE kéri: a vevőegység legyen csatlakoztatva, és csatlakoztasd a fejhallgatót USB-kábellel a géphez. Várok a kábelre.",
+  "pair.starting": "A fejhallgató kábellel csatlakozik. A párosítás indul.",
+  "say.pair_timeout": "Öt percig nem jött kábel, a párosítást leállítottam."
 }

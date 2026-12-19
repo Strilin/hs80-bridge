@@ -647,8 +647,8 @@ class Frame(wx.Frame):
 
         def work():
             try:
-                icue_ui.pair_receiver(lambda text: wx.CallAfter(self.speak, text))
-                result = True
+                result = icue_ui.pair_receiver(
+                    lambda text, is_key: wx.CallAfter(self.speak, tr(text) if is_key else text, True))
             except Exception:
                 log.exception("pairing")
                 result = False
@@ -656,9 +656,10 @@ class Frame(wx.Frame):
 
         self.ui_worker.submit(work)
 
-    def after_pair(self, ok):
+    def after_pair(self, result):
         self.pairing = False
-        self.speak(tr("say.pair_ended" if ok else "say.pair_failed"), interrupt=True)
+        key = {"started": "say.pair_ended", "timeout": "say.pair_timeout"}.get(result, "say.pair_failed")
+        self.speak(tr(key), interrupt=True)
         self.refresh_controls()
 
     def speak_short_status(self):
