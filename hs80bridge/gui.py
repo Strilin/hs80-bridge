@@ -391,6 +391,8 @@ class Frame(wx.Frame):
             self.speak_short_status()
             return
         if not self.eq_presets or self.eq_active is None:
+            log.info("dial press, but the EQ list is not loaded yet")
+            self.load_eq()
             return
         ids = [pid for pid, _ in self.eq_presets]
         if self.eq_active not in ids:
@@ -476,9 +478,13 @@ class Frame(wx.Frame):
             except icue.SdkError as e:
                 log.warning("EQ list (attempt %d): %s", attempt + 1, e)
                 device, presets = None, []
-                if attempt < 5:  # iCUE may still be starting
-                    wx.CallAfter(wx.CallLater, 5000, self.load_eq, attempt + 1)
-                    return
+            if not presets and attempt < 8:
+                # iCUE may still be starting: right after a start it answers, but has not found
+                # the headset yet and gives an empty list (seen 2026-12-19)
+                if device is not None or attempt:
+                    log.info("EQ list (attempt %d): empty, asking again", attempt + 1)
+                wx.CallAfter(wx.CallLater, 5000, self.load_eq, attempt + 1)
+                return
             wx.CallAfter(self.on_eq_loaded, device, presets, icue.preset_bands())
 
         threading.Thread(target=work, daemon=True).start()
