@@ -9,8 +9,6 @@ dist/
 CLAUDE.md
 TERV.md
 JOGI.md
-# Research material: CORSAIR files, screenshots, tables read from CORSAIR binaries, logs.
-# Must never be published (see JOGI.md).
+# Research material, not part of the program
 research/
-# Measuring tools from the research phase (they embed research data)
 tools/

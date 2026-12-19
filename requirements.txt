@@ -1,7 +1,7 @@
-wxPython
-accessible_output2
-hidapi
-pycaw
-comtypes
-pywin32
-uiautomation
+wxPython==4.3.2
+accessible_output2==0.17
+hidapi==0.16.0
+pycaw==20260927
+comtypes==1.5.0
+pywin32==312
+uiautomation==2.0.29

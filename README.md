@@ -90,6 +90,18 @@ py -m venv .venv
 Copy `hs80bridge/locales/en.json` and `hs80bridge/help/en.txt`, name them after the language code
 (for example `de.json`, `de.txt`), and translate them. The language then appears in the menu.
 
+## Settings without a control
+
+A few settings have no control in the window. Exit the bridge, edit
+`%APPDATA%\HS80Bridge\settings.json`, and start it again:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `announce_volume` | `false` | Speak the volume when the dial turns (Windows already does) |
+| `announce_battery_step` | `10` | Speak the battery at every this many percent |
+| `announce_mic` | `true` | Speak when the microphone is muted or unmuted |
+| `announce_mic_with_icue` | `true` | Also while iCUE runs |
+
 ## How it works
 
 - `bragi.py` talks to the headset and the receiver over HID.

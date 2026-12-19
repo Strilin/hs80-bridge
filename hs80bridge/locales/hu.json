@@ -56,7 +56,6 @@
   "eq.no_icue": "Csak futó iCUE mellett választható",
   "eq.bands_unknown": "A sávok nem ismertek.",
   "eq.band": "{band} Hz: {gain} dB",
-  "control.icue_owns": "Futó iCUE mellett az iCUE kezeli",
 
   "label.mic_boost": "Mikrofon erősítése (Mic Boost), 0–10",
   "label.voice_prompts": "Az iCUE angol hangjai és bemondásai",

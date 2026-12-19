@@ -20,10 +20,10 @@ from pathlib import Path
 
 import uiautomation as auto
 
+from .icue import LAUNCHER
+
 log = logging.getLogger(__name__)
 
-LAUNCHER = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Corsair" / \
-    "Corsair iCUE5 Software" / "iCUE Launcher.exe"
 WINDOW_CLASS_PREFIX = "MainWindow_QMLTYPE"
 SW_SHOWNOACTIVATE, SW_SHOWMINNOACTIVE = 4, 7
 WM_CLOSE = 0x0010
@@ -215,25 +215,6 @@ def open_receiver_page(win):
     raise UiError("receiver page not found")
 
 
-def receiver_mode():
-    with Session() as win:
-        radios = open_receiver_page(win)
-        for name, ctrl in radios.items():
-            if ctrl.GetSelectionItemPattern().IsSelected:
-                return name
-    return None
-
-
-def set_receiver_mode(mode: str):
-    """The receiver restarts after the change (it vanishes from Windows for a second or two)."""
-    with Session() as win:
-        radios = open_receiver_page(win)
-        if not radios[mode].GetSelectionItemPattern().IsSelected:
-            log.info("receiver mode -> %s", mode)
-            _click(win, radios[mode], 6)
-            radios = open_receiver_page(win)
-        return next((n for n, c in radios.items() if c.GetSelectionItemPattern().IsSelected), None)
-
 
 def pair_receiver(report, timeout=300):
     """Measured on iCUE 5.54: "Pair" next to "USB Wireless Receiver Pairing" opens a panel:
@@ -373,15 +354,19 @@ def set_brightness(percent: int) -> int:
         return round(bar.GetRangeValuePattern().Value * 100 / BRIGHTNESS_MAX)
 
 
-def set_sleep_on(on: bool) -> bool:
+def _set_switch(index: int, on: bool) -> bool:
     with Session() as win:
         switches, _ = open_device_settings(win)
-        switch = switches[SWITCH_AUTO_SHUTOFF]
+        switch = switches[index]
         if (switch.GetTogglePattern().ToggleState == 1) != on:
             # a posted click: UIA's Toggle sometimes only flips the picture (seen with Voice
             # Prompts and with "Start on the System Startup")
             _click(win, switch, 1.5)
         return switch.GetTogglePattern().ToggleState == 1
+
+
+def set_sleep_on(on: bool) -> bool:
+    return _set_switch(SWITCH_AUTO_SHUTOFF, on)
 
 
 def set_sleep_minutes(minutes: int) -> int:
@@ -404,23 +389,11 @@ def set_mic_boost(value: int) -> int:
 
 def set_led_off_mic(on: bool) -> bool:
     """iCUE's "LEDs off while the microphone is on" switch (the 4th on the headset's page)."""
-    with Session() as win:
-        switches, _ = open_device_settings(win)
-        switch = switches[SWITCH_LED_OFF]
-        if (switch.GetTogglePattern().ToggleState == 1) != on:
-            _click(win, switch, 1.5)
-        return switch.GetTogglePattern().ToggleState == 1
+    return _set_switch(SWITCH_LED_OFF, on)
 
 
 def set_voice_prompts(on: bool) -> bool:
-    with Session() as win:
-        switches, _ = open_device_settings(win)
-        switch = switches[SWITCH_VOICE_PROMPTS]
-        if (switch.GetTogglePattern().ToggleState == 1) != on:
-            # a posted click: UIA's Toggle sometimes only flips the picture (seen with Voice
-            # Prompts and with "Start on the System Startup")
-            _click(win, switch, 1.5)
-        return switch.GetTogglePattern().ToggleState == 1
+    return _set_switch(SWITCH_VOICE_PROMPTS, on)
 
 
 # --- firmware ---------------------------------------------------------------------------------
@@ -488,12 +461,12 @@ def update_firmware(progress, timeout=600):
         return False
 
 
-def _texts(win, values_only=False):
+def _texts(win):
     texts = []
     for c in _walk(win):
         if not _visible(c):
             continue
-        if c.Name and not (values_only and c.ControlTypeName == "ButtonControl"):
+        if c.Name:
             texts.append(c.Name)
         if c.ControlTypeName in ("EditControl", "TextControl"):
             try:

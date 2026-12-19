@@ -1,6 +1,6 @@
 """Installing iCUE and its HS80 support package without any window.
 
-Measured on this machine (2026-12-19):
+Measured with iCUE 5.54 (2026-12-19):
 - `winget install Corsair.iCUE.5` runs iCUE's installer in silent mode. The installer picks the
   device packages from what it finds plugged in, so the headset must be on; otherwise the
   "dev-hs80" package (HS80 support: audio driver, equalizer, voice prompts) is left out.

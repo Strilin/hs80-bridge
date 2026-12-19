@@ -19,7 +19,7 @@ Some settings can only be reached through iCUE's window, because iCUE offers no 
 The program then opens the right iCUE page in the background and changes the value there. This takes a few seconds, and you may hear clicks in the background.
 It does not take the focus, and it works whether a screen reader runs or not.
 These are: Mic Boost, iCUE's English sounds, starting iCUE with Windows, firmware updates, pairing, and while iCUE runs also brightness and automatic power off.
-Saving sound presets is slow too: the program stops and restarts iCUE, about 20 seconds.
+Saving sound presets is slow too: the program stops and restarts iCUE, about half a minute.
 
 == Starting, tray ==
 Esc or Alt+F4 does not close the window, only hides it: the program keeps running in the notification area and keeps announcing.
@@ -58,7 +58,7 @@ New: a new preset, every band at 0 dB.
 Copy: a copy of the selected preset. This is the only way to start from a built-in one.
 Rename and Delete: own presets only.
 The ten sliders are the ten bands from 32 Hz to 16 kHz, −12 to +12 dB. Not adjustable for built-in presets.
-Save to iCUE: only now do the changes reach iCUE. The program stops and restarts iCUE, about 20 seconds; then the selected preset is switched on.
+Save to iCUE: only now do the changes reach iCUE. The program stops and restarts iCUE, about half a minute; then the selected preset is switched on.
 Close: asks if there are unsaved changes.
 
 == Microphone tab ==

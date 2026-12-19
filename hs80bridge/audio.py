@@ -8,7 +8,6 @@ The same node ids were found through the receiver and over the USB cable.
 All calls must come from one thread with COM initialised (the GUI thread).
 """
 
-import ctypes
 import logging
 from ctypes import POINTER, byref, c_float, c_int, c_uint, c_void_p
 from ctypes.wintypes import BOOL, DWORD, LPWSTR
@@ -185,12 +184,6 @@ class HeadsetAudio:
     def set_sidetone_on(self, on: bool) -> None:
         if self.sidetone_mute:
             self.sidetone_mute.SetMute(not on, None)
-
-    def sidetone_range(self):
-        if not self.sidetone_volume:
-            return None
-        low, high, step = self.sidetone_volume.GetLevelRange(0)
-        return low, high, step
 
     def sidetone_db(self):
         return self.sidetone_volume.GetLevel(0) if self.sidetone_volume else None

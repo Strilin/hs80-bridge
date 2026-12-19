@@ -220,7 +220,7 @@ class Headset:
             return False
         self.software_mode_owned = True
         # In software mode the headset shows only what the computer sends: open the LED
-        # endpoint (status 03 = already open, also fine). Measured 2026-12-19, tools/light_test.py.
+        # endpoint (status 03 = already open, also fine). Measured 2026-12-19.
         r = self._transact([OP_OPEN_LIGHTS, 0x00, 0x01], OP_OPEN_LIGHTS)
         log.info("lights endpoint: %s", None if r is None else r[3])
         if self.lights:

@@ -1,7 +1,7 @@
 """The window: native controls only, so screen readers need no help with it."""
 
-import dataclasses
 import logging
+import os
 import re
 import logging.handlers
 import sys
@@ -37,7 +37,6 @@ class Frame(wx.Frame):
         self.worker = ThreadPoolExecutor(max_workers=1)  # every headset command goes through here
         self.ui_worker = ThreadPoolExecutor(max_workers=1)  # work in iCUE's window
         self.icue_settings = None  # read from iCUE's window: mic_boost, voice_prompts, firmware_update
-        self.mic_boost_timer = None
         self.debounce_timers = {}
         self.icue_restarting = False  # we stop and start iCUE ourselves
         self.firmware_updating = False  # hands off the device meanwhile
@@ -58,7 +57,9 @@ class Frame(wx.Frame):
         self.last_spoken_battery = None
         self.volume_timer = None
         self.poll_count = 0
-        self._updating = False
+        self.no_reply_spoken = False
+        self.setup_phase = None
+        self.setup_started = None
 
         self.quitting = False
         self._build_menu()
@@ -200,11 +201,18 @@ class Frame(wx.Frame):
 
     # --- the loop: find the headset, follow iCUE ---------------------------------------------
     def poll(self):
+        try:
+            self._poll()
+        except Exception:
+            log.exception("poll")
+
+    def _poll(self):
         self.poll_count += 1
         link = bragi.find_link()
         running = icue.is_running()
         if self.headset and link is not self.headset.link:
-            self.disconnect(speak=True)
+            # the receiver restarts after a mode change: that is not a disconnection
+            self.disconnect(speak=not self.rx_switching)
         if running != self.icue_running:
             self.icue_running = running
             self.on_icue_changed()
@@ -218,14 +226,16 @@ class Frame(wx.Frame):
                 self.worker.submit(self._read_info, self.headset)
         elif link != self.link_state:
             self.link_state = link
-            self.speak(tr("say.switched_off") if link == "off" else tr("say.no_device"))
+            if not self.rx_switching:
+                self.speak(tr("say.switched_off") if link == "off" else tr("say.no_device"))
         if self.icue_running and self.eq_presets:
             self.sync_eq_from_file()
         if self.icue_running:
             # iCUE plays its "mic on / mic off" even with its voice prompts off; the session
             # may be created anew whenever iCUE starts, so this is checked at every poll
             set_app_muted("iCUE.exe", self.config["mute_icue_sounds"])
-        self.refresh_audio()
+        if self.headset:
+            self.refresh_audio()
         self.refresh_status()
 
     def connect(self, link):
@@ -233,12 +243,19 @@ class Frame(wx.Frame):
         headset = bragi.Headset(link, lambda kind, value: wx.CallAfter(self.on_headset_event, kind, value))
 
         def work():
-            ok = headset.open()
-            if ok and not icue.is_running():
-                headset.take_software_mode()
-            info = self._read_info(headset, deliver=False) if ok else {}
-            if ok and link is bragi.RECEIVER:
-                info["rx_mode"] = read_receiver_mode()
+            ok, info = False, {}
+            try:
+                ok = headset.open()
+                if ok and not icue.is_running():
+                    headset.take_software_mode()
+                info = self._read_info(headset, deliver=False) if ok else {}
+                if ok and link is bragi.RECEIVER:
+                    info["rx_mode"] = read_receiver_mode()
+            except Exception:  # e.g. the device vanished between finding and opening it
+                log.exception("connecting")
+                ok = False
+            if not ok:
+                headset.close()
             wx.CallAfter(self.on_connected, headset if ok else None, info)
 
         self.worker.submit(work)
@@ -274,16 +291,28 @@ class Frame(wx.Frame):
         self.connecting = False
         if headset is None:
             return
+        if self.firmware_updating:  # the update needs the device to itself
+            self.worker.submit(headset.close)
+            return
         self.headset = headset
         self.link_state = headset.link
         self.audio.refresh()
+        # iCUE may have started or stopped while we were connecting
+        if headset.software_mode_owned and self.icue_running:
+            self.worker.submit(headset.release_software_mode, False)
+        elif not headset.software_mode_owned and not self.icue_running:
+            self.worker.submit(headset.take_software_mode)
+            wx.CallLater(1000, self.apply_lights)
         if self.rx_switching:
             self.rx_switching = False
             mode = info.get("rx_mode")
             self.speak(tr("say.rx_mode_done", mode=self.rx_mode_name(mode)) if mode is not None
                        else tr("say.connected_receiver"), interrupt=True)
             self.info.update({k: v for k, v in info.items() if v is not None})
+            if headset.software_mode_owned and info.get("mic_up") is not None:
+                self.audio.set_mic_muted(info["mic_up"])
             self.refresh_controls()
+            self.apply_lights()
             return
         self.speak(tr("say.connected_receiver" if headset.link is bragi.RECEIVER else "say.connected_cable"))
         self.on_info(headset, info)
@@ -298,9 +327,11 @@ class Frame(wx.Frame):
         had_battery = self.info.get("battery") is not None
         self.info.update({k: v for k, v in info.items() if v is not None or k == "battery"})
         if info.get("battery") is None:
-            if not had_battery:
+            if not had_battery and not self.no_reply_spoken:
+                self.no_reply_spoken = True  # said once, not at every retry
                 self.speak(tr("say.no_reply"))
         else:
+            self.no_reply_spoken = False
             self.last_spoken_battery = self.battery_percent()
             if not had_battery:
                 self.speak(tr("say.battery", percent=self.battery_percent()))
@@ -314,6 +345,8 @@ class Frame(wx.Frame):
         if headset:
             self.worker.submit(headset.close)
         self.info = {}
+        self.no_reply_spoken = False
+        self.audio = HeadsetAudio()  # the endpoints of the old connection are gone
         if speak:
             self.speak(tr("say.disconnected"))
         self.refresh_controls()
@@ -446,7 +479,15 @@ class Frame(wx.Frame):
             if dlg.ShowModal() != wx.ID_OK:
                 return
             new_presets, active = dlg.result()
-        self.save_presets(new_presets, active)
+            changed = dlg.changed
+        if changed:
+            self.save_presets(new_presets, active)
+            return
+        # nothing to save: no need to restart iCUE, only switch the preset if another was chosen
+        ids = [preset_id for preset_id, _ in self.eq_presets]
+        if active in ids and active != self.eq_active:
+            self.eq.SetSelection(ids.index(active))
+            self.on_eq(None)
 
     def save_presets(self, presets, active):
         self.icue_restarting = True
@@ -640,7 +681,7 @@ class Frame(wx.Frame):
 
     def status_lines(self):
         lines = []
-        if getattr(self, "setup_phase", None):
+        if self.setup_phase:
             minutes = int((time.time() - self.setup_started) // 60)
             lines.append(tr("status.setup", phase=tr(self.setup_phase), minutes=minutes))
         if not self.headset:
@@ -724,7 +765,8 @@ class Frame(wx.Frame):
         self.refresh_controls()
 
     def show_help(self):
-        HelpDialog(self).ShowModal()
+        with HelpDialog(self) as dialog:
+            dialog.ShowModal()
 
     def speak_short_status(self):
         if self.info.get("battery") is None:
@@ -971,23 +1013,7 @@ class Frame(wx.Frame):
         self.refresh_controls()
 
     def on_mic_boost(self, _event):
-        if self.mic_boost_timer:
-            self.mic_boost_timer.Stop()
-        self.mic_boost_timer = wx.CallLater(700, self.apply_mic_boost)
-
-    def apply_mic_boost(self):
-        self.mic_boost_timer = None
-        value = self.mic_boost.GetValue()
-
-        def work():
-            try:
-                done = icue_ui.set_mic_boost(value)
-            except Exception:
-                log.exception("Mic Boost")
-                done = None
-            wx.CallAfter(self.after_icue_change, "mic_boost", done, value)
-
-        self.ui_worker.submit(work)
+        self.debounce("mic_boost", icue_ui.set_mic_boost, self.mic_boost.GetValue())
 
     def on_voice_prompts(self, _event):
         value = self.voice_prompts.GetValue()
@@ -995,16 +1021,7 @@ class Frame(wx.Frame):
         self.config["announce_mic_with_icue"] = not value
         settings.save(self.config)
         set_app_muted("iCUE.exe", not value)
-
-        def work():
-            try:
-                done = icue_ui.set_voice_prompts(value)
-            except Exception:
-                log.exception("Voice Prompts")
-                done = None
-            wx.CallAfter(self.after_icue_change, "voice_prompts", done, value)
-
-        self.ui_worker.submit(work)
+        self.run_icue_change("voice_prompts", icue_ui.set_voice_prompts, value)
 
     def after_icue_change(self, key, done, wanted):
         close_enough = key == "brightness" and done is not None and abs(done - wanted) <= 1
@@ -1137,7 +1154,10 @@ class Frame(wx.Frame):
         headset, self.headset = self.headset, None
         if headset:
             # restore the hardware mode before the process ends
-            self.worker.submit(headset.close).result(timeout=5)
+            try:
+                self.worker.submit(headset.close).result(timeout=5)
+            except Exception:  # the worker is busy: exit anyway
+                log.warning("could not restore the headset mode in time")
         self.worker.shutdown(wait=False)
         self.ui_worker.shutdown(wait=False, cancel_futures=True)
         event.Skip()
@@ -1216,7 +1236,7 @@ def firmware_versions():
         return versions
     targets = [("headset", link)]
     if link is bragi.RECEIVER:
-        targets.append(("receiver", dataclasses.replace(link, index=0x08, marker=0x00)))
+        targets.append(("receiver", bragi.RECEIVER_UNIT))
     for name, target in targets:
         device = bragi.Headset(target, lambda kind, value: None)
         try:
@@ -1242,6 +1262,10 @@ def setup_logging():
 
 def main():
     setup_logging()
+    # without a console (pythonw, the exe) unhandled errors would vanish: log them
+    sys.excepthook = lambda *exc: log.error("unhandled error", exc_info=exc)
+    threading.excepthook = lambda args: log.error(
+        "unhandled error in %s", args.thread, exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
     config = settings.load()
     i18n.set_language(config["language"])
     app = wx.App()
@@ -1260,7 +1284,9 @@ def main():
         app.MainLoop()
     finally:
         log.info("stopped")
-    return 0
+        logging.shutdown()
+    # long iCUE tasks (pairing, firmware) may still run in worker threads: do not wait for them
+    os._exit(0)
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ Néhány beállítást a program csak az iCUE ablakán keresztül tud elérni, m
 Ilyenkor a program a háttérben megnyitja az iCUE megfelelő oldalát, és ott állítja be az értéket. Ez néhány másodpercig tart, és közben a háttérben kattanások hallatszhatnak.
 A fókuszt ez nem veszi el, és a képernyőolvasótól függetlenül működik.
 Ilyen beállítás: a Mic Boost, az iCUE angol hangjai, az iCUE indulása a Windowssal, a firmware-frissítés, a párosítás, és ha az iCUE fut, a fényerő és az automatikus kikapcsolás is.
-A hangszínek mentése is lassú: az iCUE-t ilyenkor a program leállítja és újraindítja, ez kb. 20 másodperc.
+A hangszínek mentése is lassú: az iCUE-t ilyenkor a program leállítja és újraindítja, ez kb. fél perc.
 
 == Indítás, tálca ==
 A program ablakát az Esc billentyű vagy az Alt+F4 nem zárja be, csak elrejti: a program a tálcán fut tovább, és közben is bemondja az eseményeket.
@@ -58,7 +58,7 @@ A párbeszédablakban a lista mutatja a hangszíneket; a gyáriak neve után „
 Másolat: a kijelölt hangszín másolata. Gyári hangszínt csak így lehet alapnak használni.
 Átnevezés és Törlés: csak saját hangszínre.
 A tíz csúszka a tíz sáv, 32 hertztől 16 kilohertzig, −12 és +12 decibel között. Gyári hangszínnél nem állíthatók.
-Mentés az iCUE-ba: a változtatások csak ekkor kerülnek az iCUE-ba. Ehhez a program leállítja és újraindítja az iCUE-t, ez kb. 20 másodperc; utána a kijelölt hangszín bekapcsol.
+Mentés az iCUE-ba: a változtatások csak ekkor kerülnek az iCUE-ba. Ehhez a program leállítja és újraindítja az iCUE-t, ez kb. fél perc; utána a kijelölt hangszín bekapcsol.
 Bezárás: ha van mentetlen változás, rákérdez.
 
 == Mikrofon lap ==

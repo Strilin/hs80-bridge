@@ -56,7 +56,6 @@
   "eq.no_icue": "Available only while iCUE is running",
   "eq.bands_unknown": "The bands are not known.",
   "eq.band": "{band} Hz: {gain} dB",
-  "control.icue_owns": "While iCUE runs, iCUE handles this",
 
   "label.mic_boost": "Microphone boost (Mic Boost), 0–10",
   "label.voice_prompts": "iCUE's English sounds and voice prompts",
