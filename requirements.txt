@@ -4,3 +4,4 @@ hidapi
 pycaw
 comtypes
 pywin32
+uiautomation
