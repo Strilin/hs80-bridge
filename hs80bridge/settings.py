@@ -11,6 +11,8 @@ DEFAULTS = {
     "mute_icue_sounds": False,  # mute iCUE.exe in the Windows volume mixer
     "announce_volume": False,  # speak the volume when the wheel turns (Windows already does)
     "announce_battery_step": 10,  # speak the battery level at every this many percent
+    "light_color": "white",  # the logo's colour while we drive the lights (without iCUE)
+    "led_off_mic": False,  # lights off while the microphone is on (without iCUE; iCUE has its own)
 }
 
 

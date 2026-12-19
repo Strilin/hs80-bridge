@@ -359,6 +359,7 @@ def read_settings() -> dict:
                                     * 100 / BRIGHTNESS_MAX),
                 "sleep_on": switches[SWITCH_AUTO_SHUTOFF].GetTogglePattern().ToggleState == 1,
                 "sleep_minutes": minutes,
+                "led_off_mic": switches[SWITCH_LED_OFF].GetTogglePattern().ToggleState == 1,
                 "firmware_update": _firmware_offer(win)}
 
 
@@ -399,6 +400,16 @@ def set_mic_boost(value: int) -> int:
         slider.GetRangeValuePattern().SetValue(float(max(0, min(10, value))))
         time.sleep(1)
         return int(round(slider.GetRangeValuePattern().Value))
+
+
+def set_led_off_mic(on: bool) -> bool:
+    """iCUE's "LEDs off while the microphone is on" switch (the 4th on the headset's page)."""
+    with Session() as win:
+        switches, _ = open_device_settings(win)
+        switch = switches[SWITCH_LED_OFF]
+        if (switch.GetTogglePattern().ToggleState == 1) != on:
+            _click(win, switch, 1.5)
+        return switch.GetTogglePattern().ToggleState == 1
 
 
 def set_voice_prompts(on: bool) -> bool:

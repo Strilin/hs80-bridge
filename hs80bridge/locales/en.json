@@ -152,5 +152,17 @@
   "menu.guide": "&User guide\tF1",
   "help.title": "User guide",
   "help.close": "Close",
-  "help.missing": "The help file is missing."
+  "help.missing": "The help file is missing.",
+  "label.light_color": "Light colour (without iCUE)",
+  "label.led_off_mic": "Lights off while the microphone is on",
+  "control.lights_by_icue": "While iCUE runs, the colours and effects of the lights are managed by iCUE.",
+  "color.white": "White",
+  "color.red": "Red",
+  "color.green": "Green",
+  "color.blue": "Blue",
+  "color.yellow": "Yellow",
+  "color.orange": "Orange",
+  "color.purple": "Purple",
+  "color.cyan": "Cyan",
+  "color.off": "Off"
 }

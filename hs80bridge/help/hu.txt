@@ -72,7 +72,11 @@ Mikrofon monitorozás jelszintje, decibel: a visszahallás hangereje, 2 decibele
 Fényerő, százalék: a fejhallgató fényeinek fényereje.
 Automatikus kikapcsolás: a fejhallgató kikapcsol, ha egy ideig nem használod.
 Kikapcsolás ennyi perc tétlenség után: csak bekapcsolt automatikus kikapcsolásnál állítható.
-Ha az iCUE fut, ezeket a program az iCUE-n át állítja, ezért lassabbak, és az iCUE néhány másodperc múlva írja be a fejhallgatóba.
+Fény színe (iCUE nélkül): ha az iCUE nem fut, a fényeket a program vezérli. A logó a választott színben világít, a fényerő szerint; a mikrofon jelzőfénye pirosan világít, amíg a mikrofon némítva van; az állapotjelző pirosan világít, ha az akkumulátor 15 százalék alá merül. Kikapcsolva: a logó nem világít.
+Fények kikapcsolása, amíg a mikrofon be van kapcsolva: amíg beszélhetsz, a fejhallgató nem világít. Ha az iCUE fut, ez az iCUE saját kapcsolója.
+Amíg az iCUE fut, a fények színét és effektjeit az iCUE kezeli; a program ezeket nem állítja.
+A fényeket látó ember nem ellenőrizte. Ha valami nem úgy világít, ahogy itt áll, kérjük, jelezd.
+Ha az iCUE fut, a fényerőt, az automatikus kikapcsolást és a fények kikapcsolását a program az iCUE-n át állítja, ezért lassabbak, és az iCUE néhány másodperc múlva írja be a fejhallgatóba.
 
 == A fejhallgató gombjai és bemondásai ==
 A mikrofon fel- és lehajtásakor a program bemondja: „Mikrofon némítva” vagy „Mikrofon be”.

@@ -72,7 +72,11 @@ Microphone monitoring level, decibels: its volume, in 2 dB steps.
 Brightness, percent: the brightness of the headset's lights.
 Automatic power off: the headset switches off when unused for a while.
 Power off after this many idle minutes: only with automatic power off on.
-While iCUE runs these go through iCUE, so they are slower, and iCUE writes them to the headset a few seconds later.
+Light colour (without iCUE): when iCUE does not run, the program drives the lights. The logo shows the chosen colour at the set brightness; the microphone LED is red while the microphone is muted; the status LED is red when the battery is below 15 percent. Off: the logo stays dark.
+Lights off while the microphone is on: the headset stays dark while you can be heard. While iCUE runs, this is iCUE's own switch.
+While iCUE runs, the colours and effects of the lights are managed by iCUE; the program does not change them.
+The lights have not been checked by a sighted person. If something does not light up as described here, please tell us.
+While iCUE runs, brightness, automatic power off and the lights-off switch go through iCUE, so they are slower, and iCUE writes them to the headset a few seconds later.
 
 == Headset buttons and announcements ==
 Raising and lowering the microphone is announced: "Microphone muted" or "Microphone on".

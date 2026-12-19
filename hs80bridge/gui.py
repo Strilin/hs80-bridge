@@ -187,6 +187,12 @@ class Frame(wx.Frame):
         self.sleep_minutes = self._labelled(page, sizer, "label.sleep_minutes",
                                             lambda: wx.SpinCtrl(page, min=1, max=99, initial=10))
         self.sleep_minutes.Bind(wx.EVT_SPINCTRL, self.on_sleep_minutes)
+        self.light_color = self._labelled(page, sizer, "label.light_color", lambda: wx.Choice(
+            page, choices=[tr("color." + name) for name in LIGHT_COLORS]))
+        self.light_color.Bind(wx.EVT_CHOICE, self.on_light_color)
+        if self.config["light_color"] in LIGHT_COLORS:
+            self.light_color.SetSelection(list(LIGHT_COLORS).index(self.config["light_color"]))
+        self.led_off_mic = self._check(page, sizer, "label.led_off_mic", self.on_led_off_mic)
         self.headset_note = wx.StaticText(page, label="")
         sizer.Add(self.headset_note, 0, wx.ALL, 8)
 
@@ -301,6 +307,7 @@ class Frame(wx.Frame):
             if headset.software_mode_owned and info.get("mic_up") is not None:
                 self.audio.set_mic_muted(info["mic_up"])
         self.refresh_controls()
+        self.apply_lights()
 
     def disconnect(self, speak=False):
         headset, self.headset = self.headset, None
@@ -327,6 +334,7 @@ class Frame(wx.Frame):
             wx.CallLater(5000, lambda: threading.Thread(target=self.check_setup, daemon=True).start())
             if self.headset:
                 self.worker.submit(self.headset.take_software_mode)
+                wx.CallLater(1000, self.apply_lights)
         self.refresh_controls()
 
     # --- events from the headset ---------------------------------------------------------------
@@ -360,11 +368,13 @@ class Frame(wx.Frame):
             # iCUE mutes about half a second after the boom moves; show it then
             wx.CallLater(1500, self.refresh_audio)
             log.info("microphone %s", "raised" if up else "lowered")
+            self.apply_lights()
             if self.config["announce_mic"] and (not self.icue_running
                                                 or self.config["announce_mic_with_icue"]):
                 self.speak(tr("say.mic_off" if up else "say.mic_on"), interrupt=True)
         elif prop == bragi.PROP_BATTERY:
             self.info["battery"] = value
+            self.apply_lights()
             percent = self.battery_percent()
             step = self.config["announce_battery_step"]
             if self.last_spoken_battery is None or (step and abs(percent - self.last_spoken_battery) >= step):
@@ -553,6 +563,7 @@ class Frame(wx.Frame):
             value = self.brightness.GetValue() * 10
             self.worker.submit(self.headset.set, bragi.PROP_BRIGHTNESS, value)
             self.info["brightness"] = value
+            self.apply_lights()
 
     def on_sleep_on(self, _event):
         on = self.sleep_on.GetValue()
@@ -562,6 +573,39 @@ class Frame(wx.Frame):
         elif self.headset:
             self.worker.submit(self.headset.set, bragi.PROP_SLEEP_ENABLED, int(on))
             self.info["sleep_on"] = int(on)
+
+    def on_light_color(self, _event):
+        self.config["light_color"] = list(LIGHT_COLORS)[self.light_color.GetSelection()]
+        settings.save(self.config)
+        self.apply_lights()
+
+    def on_led_off_mic(self, _event):
+        on = self.led_off_mic.GetValue()
+        if self.icue_running:
+            self.run_icue_change("led_off_mic", icue_ui.set_led_off_mic, on)
+        else:
+            self.config["led_off_mic"] = on
+            settings.save(self.config)
+            self.apply_lights()
+
+    def apply_lights(self):
+        """Without iCUE we own software mode, and then the headset is dark unless we send colours:
+        the logo in the chosen colour (scaled by the brightness), the mic LED red while muted, the
+        status LED red when the battery is low. Not checked by a sighted person."""
+        headset = self.headset
+        if headset is None or self.icue_running:
+            return
+        brightness = self.info.get("brightness")
+        scale = 1.0 if brightness is None else max(0, min(1000, brightness)) / 1000
+        mic_on = self.info.get("mic_up") is False
+        dark = self.config["led_off_mic"] and mic_on
+        logo = (0, 0, 0) if dark else tuple(round(c * scale) for c in LIGHT_COLORS.get(
+            self.config["light_color"], (255, 255, 255)))
+        mic = (0, 0, 0) if dark or mic_on else (round(255 * max(scale, 0.3)), 0, 0)
+        percent = self.battery_percent()
+        status = (round(255 * max(scale, 0.3)), 0, 0) if percent is not None and percent <= 15 \
+            and not dark else (0, 0, 0)
+        self.worker.submit(headset.set_lights, logo, status, mic)
 
     def on_sleep_minutes(self, _event):
         if self.icue_running:
@@ -847,7 +891,15 @@ class Frame(wx.Frame):
         if values[2] is not None and focus is not self.sleep_minutes:
             self.sleep_minutes.SetValue(values[2])
         self.sleep_minutes.Enable(usable and self.sleep_on.GetValue())
+        self.light_color.Enable(connected and not self.icue_running)
+        self.led_off_mic.Enable(via_icue or (connected and not self.icue_running))
+        if via_icue and self.icue_settings.get("led_off_mic") is not None:
+            self.led_off_mic.SetValue(self.icue_settings["led_off_mic"])
+        elif not self.icue_running:
+            self.led_off_mic.SetValue(self.config["led_off_mic"])
         note = "" if usable else tr("control.not_connected")
+        if usable and self.icue_running:
+            note = tr("control.lights_by_icue")
         if self.headset_note.GetLabel() != note:
             self.headset_note.SetLabel(note)
 
@@ -1092,6 +1144,9 @@ class Frame(wx.Frame):
 
 
 HELP_DIR = Path(__file__).resolve().parent / "help"
+LIGHT_COLORS = {"white": (255, 255, 255), "red": (255, 0, 0), "green": (0, 255, 0),
+                "blue": (0, 0, 255), "yellow": (255, 200, 0), "orange": (255, 80, 0),
+                "purple": (160, 0, 255), "cyan": (0, 220, 255), "off": (0, 0, 0)}
 
 
 class HelpDialog(wx.Dialog):

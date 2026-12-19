@@ -30,6 +30,7 @@ VID = 0x1B1C
 PID_RECEIVER, PID_CABLE, PID_CABLE_OFF = 0x0A6B, 0x0A69, 0x0A6A
 
 OP_SET, OP_GET, OP_KEEPALIVE = 0x01, 0x02, 0x12
+OP_WRITE_LIGHTS, OP_OPEN_LIGHTS = 0x06, 0x0D
 STATUS_OK = 0x00
 
 # Properties (values measured on the HS80)
@@ -91,6 +92,7 @@ class Headset:
         self._threads = []
         self._keepalive = None
         self.software_mode_owned = False
+        self.lights = None  # (logo, status, mic) RGB tuples we show in software mode
 
     # --- opening and closing -------------------------------------------------------------
     def open(self) -> bool:
@@ -217,6 +219,12 @@ class Headset:
         if not self.set_mode(MODE_SOFTWARE):
             return False
         self.software_mode_owned = True
+        # In software mode the headset shows only what the computer sends: open the LED
+        # endpoint (status 03 = already open, also fine). Measured 2026-12-19, tools/light_test.py.
+        r = self._transact([OP_OPEN_LIGHTS, 0x00, 0x01], OP_OPEN_LIGHTS)
+        log.info("lights endpoint: %s", None if r is None else r[3])
+        if self.lights:
+            self._send_lights()
         self._keepalive = threading.Event()
         threading.Thread(target=self._keepalive_loop, args=(self._keepalive,), daemon=True).start()
         return True
@@ -236,3 +244,18 @@ class Headset:
     def _keepalive_loop(self, stop):
         while not stop.wait(KEEPALIVE_INTERVAL):
             self._transact([OP_KEEPALIVE], OP_KEEPALIVE)
+            if self.lights:
+                self._send_lights()
+
+    # --- lights (software mode) --------------------------------------------------------------
+    def set_lights(self, logo, status, mic) -> bool:
+        """Colours (r, g, b) of the logo, the status LED and the mic LED. Sent only while we own
+        software mode; in hardware mode the headset shows its stored effect, under iCUE iCUE's."""
+        self.lights = (tuple(logo), tuple(status), tuple(mic))
+        return self._send_lights() if self.software_mode_owned else False
+
+    def _send_lights(self) -> bool:
+        logo, status, mic = self.lights
+        data = [logo[0], status[0], mic[0], logo[1], status[1], mic[1], logo[2], status[2], mic[2]]
+        r = self._transact([OP_WRITE_LIGHTS, 0x00, 0x09, 0x00, 0x00, 0x00] + data, OP_WRITE_LIGHTS)
+        return bool(r and r[3] == STATUS_OK)

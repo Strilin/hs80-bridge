@@ -152,5 +152,17 @@
   "menu.guide": "&Használati útmutató\tF1",
   "help.title": "Használati útmutató",
   "help.close": "Bezárás",
-  "help.missing": "A súgófájl nem található."
+  "help.missing": "A súgófájl nem található.",
+  "label.light_color": "Fény színe (iCUE nélkül)",
+  "label.led_off_mic": "Fények kikapcsolása, amíg a mikrofon be van kapcsolva",
+  "control.lights_by_icue": "Amíg az iCUE fut, a fények színét és effektjeit az iCUE kezeli.",
+  "color.white": "Fehér",
+  "color.red": "Piros",
+  "color.green": "Zöld",
+  "color.blue": "Kék",
+  "color.yellow": "Sárga",
+  "color.orange": "Narancs",
+  "color.purple": "Lila",
+  "color.cyan": "Türkiz",
+  "color.off": "Kikapcsolva"
 }
