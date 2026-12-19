@@ -1,0 +1,478 @@
+"""The window: native controls only, so screen readers need no help with it."""
+
+import logging
+import logging.handlers
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+import wx
+
+from . import __version__, bragi, i18n, icue, settings
+from .audio import HeadsetAudio
+from .i18n import tr
+from .speech import Speech
+
+log = logging.getLogger(__name__)
+
+POLL_MS = 2000  # looking for the headset and for iCUE
+VOLUME_SPEAK_DELAY = 400  # ms after the last wheel step
+RETRY_READ_EVERY = 3  # polls between reads while the headset does not answer
+
+
+class Frame(wx.Frame):
+    def __init__(self, config):
+        super().__init__(None, title=tr("app_title"), size=(640, 720))
+        self.config = config
+        self.speech = Speech()
+        self.audio = HeadsetAudio()
+        self.automation = icue.Automation()
+        self.worker = ThreadPoolExecutor(max_workers=1)  # every headset command goes through here
+        self.headset = None
+        self.connecting = False
+        self.link_state = "unknown"  # what we last announced: None / "off" / Link
+        self.icue_running = icue.is_running()
+        self.info = {}  # battery, charging, mic_up, firmware, brightness, sleep_on, sleep_minutes
+        self.eq_device = None
+        self.eq_presets = []
+        self.eq_bands = {}
+        self.last_spoken_battery = None
+        self.volume_timer = None
+        self.poll_count = 0
+        self._updating = False
+
+        self._build_menu()
+        self._build_controls()
+        self.Bind(wx.EVT_CLOSE, self.on_close)
+        self.timer = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER, lambda e: self.poll(), self.timer)
+        self.timer.Start(POLL_MS)
+        wx.CallAfter(self.poll)
+
+    # --- building ------------------------------------------------------------------------
+    def _build_menu(self):
+        bar = wx.MenuBar()
+        file_menu = wx.Menu()
+        item = file_menu.Append(wx.ID_ANY, tr("menu.speak_status"))
+        self.Bind(wx.EVT_MENU, lambda e: self.speak_status(), item)
+        file_menu.AppendSeparator()
+        item = file_menu.Append(wx.ID_EXIT, tr("menu.exit"))
+        self.Bind(wx.EVT_MENU, lambda e: self.Close(), item)
+        bar.Append(file_menu, tr("menu.file"))
+
+        lang_menu = wx.Menu()
+        choices = [("auto", tr("menu.language_auto"))] + list(i18n.available().items())
+        for code, name in choices:
+            item = lang_menu.AppendRadioItem(wx.ID_ANY, name)
+            item.Check(self.config["language"] == code)
+            self.Bind(wx.EVT_MENU, lambda e, c=code: self.set_language(c), item)
+        bar.Append(lang_menu, tr("menu.language"))
+
+        help_menu = wx.Menu()
+        item = help_menu.Append(wx.ID_ABOUT, tr("menu.about"))
+        self.Bind(wx.EVT_MENU, lambda e: wx.MessageBox(
+            tr("about.text", version=__version__), tr("app_title"), parent=self), item)
+        bar.Append(help_menu, tr("menu.help"))
+        self.SetMenuBar(bar)
+
+    def _labelled(self, panel, sizer, key, make):
+        # The label must be created before its control: screen readers take the static text
+        # that precedes a control as its name.
+        label = wx.StaticText(panel, label=tr(key))
+        widget = make()
+        widget.SetName(tr(key))
+        sizer.Add(label, 0, wx.LEFT | wx.RIGHT | wx.TOP, 8)
+        sizer.Add(widget, 0, wx.EXPAND | wx.ALL, 8)
+        return widget
+
+    def _build_controls(self):
+        panel = wx.Panel(self)
+        sizer = wx.BoxSizer(wx.VERTICAL)
+        self.status = self._labelled(panel, sizer, "label.status", lambda: wx.TextCtrl(
+            panel, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP, size=(-1, 130)))
+
+        self.eq = self._labelled(panel, sizer, "label.eq", lambda: wx.Choice(panel))
+        self.eq.Bind(wx.EVT_CHOICE, self.on_eq)
+        self.eq_text = self._labelled(panel, sizer, "label.eq_bands", lambda: wx.TextCtrl(
+            panel, style=wx.TE_MULTILINE | wx.TE_READONLY, size=(-1, 70)))
+
+        self.sidetone_on = wx.CheckBox(panel, label=tr("label.sidetone_on"))
+        self.sidetone_on.Bind(wx.EVT_CHECKBOX, self.on_sidetone_on)
+        sizer.Add(self.sidetone_on, 0, wx.ALL, 8)
+        self.sidetone_level = self._labelled(panel, sizer, "label.sidetone_level",
+                                             lambda: wx.Slider(panel, minValue=-42, maxValue=4))
+        self.sidetone_level.SetLineSize(2)
+        self.sidetone_level.SetPageSize(6)
+        self.sidetone_level.Bind(wx.EVT_SLIDER, self.on_sidetone_level)
+
+        self.mic_level = self._labelled(panel, sizer, "label.mic_level",
+                                        lambda: wx.Slider(panel, minValue=0, maxValue=100))
+        self.mic_level.SetPageSize(10)
+        self.mic_level.Bind(wx.EVT_SLIDER, lambda e: self.audio.set_mic_percent(self.mic_level.GetValue()))
+        self.mic_muted = wx.CheckBox(panel, label=tr("label.mic_muted"))
+        self.mic_muted.Bind(wx.EVT_CHECKBOX, lambda e: self.audio.set_mic_muted(self.mic_muted.GetValue()))
+        sizer.Add(self.mic_muted, 0, wx.ALL, 8)
+
+        self.brightness = self._labelled(panel, sizer, "label.brightness",
+                                         lambda: wx.Slider(panel, minValue=0, maxValue=100))
+        self.brightness.SetPageSize(10)
+        self.brightness.Bind(wx.EVT_SLIDER, self.on_brightness)
+        self.sleep_on = wx.CheckBox(panel, label=tr("label.sleep_on"))
+        self.sleep_on.Bind(wx.EVT_CHECKBOX, self.on_sleep_on)
+        sizer.Add(self.sleep_on, 0, wx.ALL, 8)
+        self.sleep_minutes = self._labelled(panel, sizer, "label.sleep_minutes",
+                                            lambda: wx.SpinCtrl(panel, min=1, max=99, initial=10))
+        self.sleep_minutes.Bind(wx.EVT_SPINCTRL, self.on_sleep_minutes)
+
+        panel.SetSizer(sizer)
+        self.refresh_controls()
+
+    # --- the loop: find the headset, follow iCUE ---------------------------------------------
+    def poll(self):
+        self.poll_count += 1
+        link = bragi.find_link()
+        running = icue.is_running()
+        if self.headset and link is not self.headset.link:
+            self.disconnect(speak=True)
+        if running != self.icue_running:
+            self.icue_running = running
+            self.on_icue_changed()
+        if isinstance(link, bragi.Link):
+            if not self.headset and not self.connecting:
+                self.connect(link)
+            elif self.headset and self.info.get("battery") is None \
+                    and self.poll_count % RETRY_READ_EVERY == 0:
+                self.worker.submit(self._read_info, self.headset)
+        elif link != self.link_state:
+            self.link_state = link
+            self.speak(tr("say.switched_off") if link == "off" else tr("say.no_device"))
+        self.refresh_audio()
+        self.refresh_status()
+
+    def connect(self, link):
+        self.connecting = True
+        headset = bragi.Headset(link, lambda kind, value: wx.CallAfter(self.on_headset_event, kind, value))
+
+        def work():
+            ok = headset.open()
+            if ok and not icue.is_running():
+                headset.take_software_mode()
+            info = self._read_info(headset, deliver=False) if ok else {}
+            wx.CallAfter(self.on_connected, headset if ok else None, info)
+
+        self.worker.submit(work)
+
+    def _read_info(self, headset, deliver=True):
+        info = {"battery": headset.get(bragi.PROP_BATTERY)}
+        if info["battery"] is not None:
+            info.update(
+                charging=headset.get(bragi.PROP_BATTERY_STATUS) == bragi.BATTERY_CHARGING,
+                mic_up=headset.get(bragi.PROP_MIC_SWITCH) == 1,
+                brightness=headset.get(bragi.PROP_BRIGHTNESS),
+                sleep_on=headset.get(bragi.PROP_SLEEP_ENABLED),
+                sleep_ms=headset.get(bragi.PROP_SLEEP_TIMEOUT, size=4),
+                firmware=headset.firmware())
+        if deliver:
+            wx.CallAfter(self.on_info, headset, info)
+        return info
+
+    def on_connected(self, headset, info):
+        self.connecting = False
+        if headset is None:
+            return
+        self.headset = headset
+        self.link_state = headset.link
+        self.audio.refresh()
+        self.speak(tr("say.connected_receiver" if headset.link is bragi.RECEIVER else "say.connected_cable"))
+        self.on_info(headset, info)
+        if self.icue_running:
+            self.load_eq()
+
+    def on_info(self, headset, info):
+        if headset is not self.headset:
+            return
+        had_battery = self.info.get("battery") is not None
+        self.info.update({k: v for k, v in info.items() if v is not None or k == "battery"})
+        if info.get("battery") is None:
+            if not had_battery:
+                self.speak(tr("say.no_reply"))
+        else:
+            self.last_spoken_battery = self.battery_percent()
+            if not had_battery:
+                self.speak(tr("say.battery", percent=self.battery_percent()))
+            if headset.software_mode_owned and info.get("mic_up") is not None:
+                self.audio.set_mic_muted(info["mic_up"])
+        self.refresh_controls()
+
+    def disconnect(self, speak=False):
+        headset, self.headset = self.headset, None
+        if headset:
+            self.worker.submit(headset.close)
+        self.info = {}
+        if speak:
+            self.speak(tr("say.disconnected"))
+        self.refresh_controls()
+
+    def on_icue_changed(self):
+        if self.icue_running:
+            self.speak(tr("say.icue_started"))
+            if self.headset:
+                self.worker.submit(self.headset.release_software_mode, False)
+            wx.CallLater(4000, self.load_eq)
+        else:
+            self.speak(tr("say.icue_stopped"))
+            self.eq_presets, self.eq_device = [], None
+            if self.headset:
+                self.worker.submit(self.headset.take_software_mode)
+        self.refresh_controls()
+
+    # --- events from the headset ---------------------------------------------------------------
+    def on_headset_event(self, kind, value):
+        if kind == "lost":
+            self.disconnect(speak=True)
+        elif kind == "property":
+            self.on_property(*value)
+        elif kind == "volume":
+            if self.config["announce_volume"]:
+                if self.volume_timer:
+                    self.volume_timer.Stop()
+                self.volume_timer = wx.CallLater(VOLUME_SPEAK_DELAY, self.speak_volume)
+        elif kind == "button":
+            log.info("button %s", "pressed" if value else "released")
+
+    def on_property(self, prop, value):
+        if prop == bragi.PROP_MIC_SWITCH:
+            up = value == 1
+            self.info["mic_up"] = up
+            if self.headset and self.headset.software_mode_owned:
+                self.audio.set_mic_muted(up)  # iCUE does this itself when it runs
+            if self.config["announce_mic"] and (not self.icue_running
+                                                or self.config["announce_mic_with_icue"]):
+                self.speak(tr("say.mic_off" if up else "say.mic_on"), interrupt=True)
+        elif prop == bragi.PROP_BATTERY:
+            self.info["battery"] = value
+            percent = self.battery_percent()
+            step = self.config["announce_battery_step"]
+            if self.last_spoken_battery is None or (step and abs(percent - self.last_spoken_battery) >= step):
+                self.last_spoken_battery = percent
+                self.speak(tr("say.battery", percent=percent))
+        elif prop == bragi.PROP_BATTERY_STATUS:
+            charging = value == bragi.BATTERY_CHARGING
+            if charging != self.info.get("charging"):
+                self.speak(tr("say.charging" if charging else "say.not_charging"))
+            self.info["charging"] = charging
+        else:
+            log.info("property %02x = %s", prop, value)
+        self.refresh_status()
+
+    def speak_volume(self):
+        self.volume_timer = None
+        percent = self.audio.output_percent()
+        if percent is not None:
+            self.speak(tr("say.volume", percent=percent), interrupt=True)
+
+    # --- equalizer through iCUE --------------------------------------------------------------
+    def load_eq(self):
+        if not self.icue_running:
+            return
+
+        def work():
+            try:
+                device = self.automation.eq_device()
+                presets = self.automation.eq_presets(device[0]) if device else []
+            except icue.SdkError:
+                log.exception("EQ list")
+                device, presets = None, []
+            wx.CallAfter(self.on_eq_loaded, device, presets, icue.preset_bands())
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def on_eq_loaded(self, device, presets, bands):
+        self.eq_device, self.eq_presets, self.eq_bands = device, presets, bands
+        self.refresh_controls()
+
+    def on_eq(self, _event):
+        index = self.eq.GetSelection()
+        if not self.eq_device or not 0 <= index < len(self.eq_presets):
+            return
+        preset_id, name = self.eq_presets[index]
+        self.show_bands(preset_id)
+
+        def work():
+            # The screen reader already reads the list item, so success is silent.
+            try:
+                self.automation.activate_eq_preset(self.eq_device[0], preset_id)
+                log.info("EQ preset %s", name)
+                return
+            except icue.SdkError:
+                log.exception("EQ activate, asking iCUE for the device again")
+            try:  # the headset may have reconnected (e.g. after sleeping)
+                device = self.automation.eq_device()
+                if device:
+                    self.automation.activate_eq_preset(device[0], preset_id)
+                    self.eq_device = device
+                    log.info("EQ preset %s (second try)", name)
+                    return
+            except icue.SdkError:
+                log.exception("EQ activate, second try")
+            wx.CallAfter(self.speak, tr("say.eq_failed"), True)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_bands(self, preset_id):
+        gains = self.eq_bands.get(preset_id)
+        if not gains:
+            self.eq_text.SetValue(tr("eq.bands_unknown"))
+            return
+        self.eq_text.SetValue("\n".join(tr("eq.band", band=b, gain=f"{g:+g}")
+                                        for b, g in zip(icue.BANDS, gains)))
+
+    # --- user changes ---------------------------------------------------------------------
+    def on_sidetone_on(self, _event):
+        self.audio.set_sidetone_on(self.sidetone_on.GetValue())
+        self.sidetone_level.Enable(self.sidetone_on.GetValue())
+
+    def on_sidetone_level(self, _event):
+        value = self.sidetone_level.GetValue()
+        value -= value % 2  # the hardware has 2 dB steps
+        self.audio.set_sidetone_db(value)
+
+    def on_brightness(self, _event):
+        if self.headset and not self.icue_running:
+            value = self.brightness.GetValue() * 10
+            self.worker.submit(self.headset.set, bragi.PROP_BRIGHTNESS, value)
+            self.info["brightness"] = value
+
+    def on_sleep_on(self, _event):
+        if self.headset and not self.icue_running:
+            on = int(self.sleep_on.GetValue())
+            self.worker.submit(self.headset.set, bragi.PROP_SLEEP_ENABLED, on)
+            self.info["sleep_on"] = on
+            self.sleep_minutes.Enable(bool(on))
+
+    def on_sleep_minutes(self, _event):
+        if self.headset and not self.icue_running:
+            ms = self.sleep_minutes.GetValue() * 60000
+            self.worker.submit(self.headset.set, bragi.PROP_SLEEP_TIMEOUT, ms, 4)
+            self.info["sleep_ms"] = ms
+
+    # --- showing state ----------------------------------------------------------------------
+    def battery_percent(self):
+        battery = self.info.get("battery")
+        return None if battery is None else round(battery / 10)
+
+    def status_lines(self):
+        if not self.headset:
+            return [tr("status.off") if self.link_state == "off" else tr("status.none")]
+        lines = [tr("status.receiver" if self.headset.link is bragi.RECEIVER else "status.cable")]
+        if self.info.get("battery") is None:
+            lines.append(tr("status.no_reply"))
+        else:
+            lines.append(tr("status.battery", percent=self.battery_percent()))
+            lines.append(tr("status.charging" if self.info.get("charging") else "status.not_charging"))
+            lines.append(tr("status.mic_up" if self.info.get("mic_up") else "status.mic_down"))
+            if self.info.get("firmware"):
+                lines.append(tr("status.firmware", version=self.info["firmware"]))
+        lines.append(tr("status.icue_on" if self.icue_running else "status.icue_off"))
+        return lines
+
+    def refresh_status(self):
+        text = "\n".join(self.status_lines())
+        if self.status.GetValue() != text:
+            self.status.SetValue(text)
+
+    def speak_status(self):
+        self.speak(" ".join(self.status_lines()), interrupt=True)
+
+    def refresh_audio(self):
+        """Follow changes made elsewhere (iCUE, Windows), but not under the user's hands."""
+        focus = wx.Window.FindFocus()
+        if self.sidetone_on is not focus and self.audio.sidetone_on() is not None:
+            self.sidetone_on.SetValue(self.audio.sidetone_on())
+        db = self.audio.sidetone_db()
+        if self.sidetone_level is not focus and db is not None:
+            self.sidetone_level.SetValue(int(round(db)))
+        mic = self.audio.mic_percent()
+        if self.mic_level is not focus and mic is not None:
+            self.mic_level.SetValue(mic)
+        muted = self.audio.mic_muted()
+        if self.mic_muted is not focus and muted is not None:
+            self.mic_muted.SetValue(muted)
+
+    def refresh_controls(self):
+        connected = self.headset is not None and self.info.get("battery") is not None
+        has_audio = self.audio.output is not None and self.headset is not None
+        self.sidetone_on.Enable(has_audio and self.audio.sidetone_mute is not None)
+        self.sidetone_level.Enable(has_audio and bool(self.audio.sidetone_on()))
+        self.mic_level.Enable(has_audio and self.audio.mic is not None)
+        self.mic_muted.Enable(has_audio and self.audio.mic is not None)
+        if has_audio:
+            self.refresh_audio()
+
+        own = connected and not self.icue_running
+        for widget in (self.brightness, self.sleep_on):
+            widget.Enable(own)
+            widget.SetToolTip(None if own else tr("control.icue_owns"))
+        self.sleep_minutes.Enable(own and bool(self.info.get("sleep_on")))
+        if self.info.get("brightness") is not None:
+            self.brightness.SetValue(round(self.info["brightness"] / 10))
+        if self.info.get("sleep_on") is not None:
+            self.sleep_on.SetValue(bool(self.info["sleep_on"]))
+        if self.info.get("sleep_ms"):
+            self.sleep_minutes.SetValue(max(1, round(self.info["sleep_ms"] / 60000)))
+
+        names = [name for _, name in self.eq_presets] if self.icue_running else []
+        if self.eq.GetItems() != names:
+            selected = self.eq.GetStringSelection()
+            self.eq.Set(names)
+            if selected in names:
+                self.eq.SetStringSelection(selected)
+        self.eq.Enable(bool(names) and self.icue_running)
+        if not names:
+            self.eq_text.SetValue(tr("eq.no_icue") if not self.icue_running else "")
+        self.refresh_status()
+
+    def speak(self, text, interrupt=False):
+        self.speech.speak(text, interrupt)
+
+    def set_language(self, code):
+        self.config["language"] = code
+        settings.save(self.config)
+        wx.MessageBox(tr("language.restart"), tr("app_title"), parent=self)
+
+    def on_close(self, event):
+        self.timer.Stop()
+        headset, self.headset = self.headset, None
+        if headset:
+            # restore the hardware mode before the process ends
+            self.worker.submit(headset.close).result(timeout=5)
+        self.worker.shutdown(wait=False)
+        event.Skip()
+
+
+def setup_logging():
+    path = settings.log_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handler = logging.handlers.RotatingFileHandler(path, maxBytes=1_000_000, backupCount=2,
+                                                   encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=[handler])
+
+
+def main():
+    setup_logging()
+    config = settings.load()
+    i18n.set_language(config["language"])
+    app = wx.App()
+    frame = Frame(config)
+    frame.Show()
+    log.info("HS80 Bridge %s started", __version__)
+    try:
+        app.MainLoop()
+    finally:
+        log.info("stopped")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
