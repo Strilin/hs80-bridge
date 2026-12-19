@@ -586,9 +586,13 @@ class Frame(wx.Frame):
         return None if battery is None else round(battery / 10)
 
     def status_lines(self):
+        lines = []
+        if getattr(self, "setup_phase", None):
+            minutes = int((time.time() - self.setup_started) // 60)
+            lines.append(tr("status.setup", phase=tr(self.setup_phase), minutes=minutes))
         if not self.headset:
-            return [tr("status.off") if self.link_state == "off" else tr("status.none")]
-        lines = [tr("status.receiver" if self.headset.link is bragi.RECEIVER else "status.cable")]
+            return lines + [tr("status.off") if self.link_state == "off" else tr("status.none")]
+        lines += [tr("status.receiver" if self.headset.link is bragi.RECEIVER else "status.cable")]
         if self.info.get("battery") is None:
             lines.append(tr("status.no_reply"))
         else:
@@ -698,7 +702,8 @@ class Frame(wx.Frame):
             return
         self.setup_running = True
         self.setup_button.Disable()
-        say = lambda key: wx.CallAfter(self.speak, tr(key), True)
+        self.setup_started = time.time()
+        say = lambda key: wx.CallAfter(self.on_setup_phase, key)
 
         def work():
             try:
@@ -759,8 +764,14 @@ class Frame(wx.Frame):
         wx.CallLater(5000, self.load_eq)
         wx.CallLater(8000, self.load_icue_settings)
 
+    def on_setup_phase(self, key):
+        self.setup_phase = key
+        self.speak(tr(key), interrupt=True)
+        self.refresh_status()
+
     def setup_done(self, result):
         self.setup_running = False
+        self.setup_phase = None
         self.setup_button.Enable()
         log.info("setup result: %s", result)
         if result == "failed":
@@ -1082,8 +1093,17 @@ def read_receiver_mode():
 def set_receiver_mode(mode) -> bool:
     device = bragi.Headset(bragi.RECEIVER_UNIT, lambda kind, value: None)
     try:
-        ok = device.open() and device.set(bragi.PROP_RECEIVER_MODE, mode)
+        if not device.open():
+            return False
+        # The receiver refuses the change (status 03) in hardware mode, which it is in without
+        # iCUE; in software mode it takes it (measured 2026-12-19). It restarts right after.
+        own = device.get(bragi.PROP_MODE) != bragi.MODE_SOFTWARE
+        if own:
+            device.set(bragi.PROP_MODE, bragi.MODE_SOFTWARE)
+        ok = device.set(bragi.PROP_RECEIVER_MODE, mode)
         log.info("receiver mode -> %s: %s", mode, ok)
+        if own and not ok:
+            device.set(bragi.PROP_MODE, bragi.MODE_HARDWARE)
         return bool(ok)
     except Exception:
         log.exception("receiver mode")

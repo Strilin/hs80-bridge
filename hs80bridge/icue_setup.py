@@ -66,8 +66,54 @@ def winget_available() -> bool:
     return shutil.which("winget") is not None
 
 
+MAIN_INSTALLER_LOGS = Path(r"C:\ProgramData\Corsair\Logs\iCUE5 Main Installer")
+# what the main installer writes, in order (measured 2026-12-19), and our phase for it
+_PHASES = (("Start stage 1 device detection", "setup.phase_detect"),
+           ("Packages to install:", "setup.phase_install"),
+           ("Packages installed successfully", "setup.phase_finishing"))
+
+
+def _process_running(name: str) -> bool:
+    from .icue import _ProcessEntry
+    k32 = ctypes.windll.kernel32
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    snap = k32.CreateToolhelp32Snapshot(0x2, 0)
+    if snap in (None, wintypes.HANDLE(-1).value):
+        return False
+    try:
+        entry = _ProcessEntry()
+        entry.dwSize = ctypes.sizeof(entry)
+        ok = k32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            if entry.szExeFile.lower() == name:
+                return True
+            ok = k32.Process32NextW(snap, ctypes.byref(entry))
+    finally:
+        k32.CloseHandle(snap)
+    return False
+
+
+def _installer_phase(since: float):
+    try:
+        logs = [f for f in MAIN_INSTALLER_LOGS.glob("*.log") if f.stat().st_mtime >= since]
+        if not logs:
+            return None
+        text = max(logs, key=lambda f: f.stat().st_mtime).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    phase = None
+    for marker, key in _PHASES:
+        if marker in text:
+            phase = key
+    return phase
+
+
 def install_icue(report) -> bool:
-    """Install iCUE with winget (it asks for administrator rights itself). report(text_key)."""
+    """winget downloads iCUE's small first installer, which hands over to the main installer
+    (icue-installer.exe) and exits: winget is done after ~45 s while the main installer keeps
+    working for a minute or more (measured). So we wait for the main installer too.
+    report(phase_key) is called on every new phase."""
+    started = time.time()
     report("setup.downloading")
     try:
         proc = subprocess.run(["winget", "install", "--id", WINGET_ID, "--exact", "--silent",
@@ -79,6 +125,18 @@ def install_icue(report) -> bool:
         log.exception("winget install")
         return False
     log.info("winget install: exit %s\n%s", proc.returncode, proc.stdout[-2000:])
+    phase, seen_installer, end = None, False, time.time() + 1800
+    while time.time() < end:
+        running = _process_running("icue-installer.exe") or _process_running("cuepkg.exe")
+        seen_installer |= running
+        now = _installer_phase(started)
+        if now and now != phase:
+            phase = now
+            report(phase)
+        if not running and (seen_installer or time.time() - started > 120 or installed()):
+            break
+        time.sleep(2)
+    log.info("main installer finished; iCUE installed: %s", installed())
     return installed()
 
 
