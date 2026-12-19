@@ -252,7 +252,11 @@ class Headset:
         """Colours (r, g, b) of the logo, the status LED and the mic LED. Sent only while we own
         software mode; in hardware mode the headset shows its stored effect, under iCUE iCUE's."""
         self.lights = (tuple(logo), tuple(status), tuple(mic))
-        return self._send_lights() if self.software_mode_owned else False
+        if not self.software_mode_owned:
+            return False
+        ok = self._send_lights()
+        log.info("lights logo %s status %s mic %s -> %s", *self.lights, "ok" if ok else "failed")
+        return ok
 
     def _send_lights(self) -> bool:
         logo, status, mic = self.lights
