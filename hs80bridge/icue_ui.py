@@ -282,6 +282,48 @@ def pair_receiver(report, timeout=300):
         return "started"
 
 
+CONFIG = Path(os.environ.get("APPDATA", "")) / "Corsair" / "CUE5" / "config.cuecfg"
+
+
+def icue_starts_with_windows():
+    """iCUE's "Start on the System Startup" (Settings, General), from its config file; None if unknown.
+    (The "iCUE SDK" switch on the SDK page does not matter for us: the automation pipe works with it
+    off, measured 2026-12-19.)"""
+    try:
+        text = CONFIG.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    import re
+    found = re.search(r'<value name="StartOnStartup">(true|false)</value>', text)
+    return None if not found else found.group(1) == "true"
+
+
+def set_icue_starts_with_windows(on: bool):
+    with Session() as win:
+        top = win.BoundingRectangle.top
+        gears = [c for c in _walk(win) if c.ControlTypeName == "ButtonControl"
+                 and c.BoundingRectangle.width() == 48 and c.BoundingRectangle.top - top < 60]
+        if not gears:
+            raise UiError("settings button not found")
+        _invoke(max(gears, key=lambda c: c.BoundingRectangle.left), 2.5)  # the rightmost: settings
+        items = [c for c in _walk(win) if c.ControlTypeName == "ListItemControl"
+                 and "PopupMenuDelegate" in (c.AutomationId or "")]
+        if items:
+            _click(win, items[0], 2)  # General
+        switches = [c for c in _walk(win) if c.ControlTypeName == "CheckBoxControl"
+                    and "StyledSwitch" in (c.AutomationId or "") and _visible(c)]
+        if len(switches) != 1:
+            raise UiError("startup switch not found")
+        toggle = switches[0].GetTogglePattern()
+        if bool(toggle.ToggleState) != on:
+            _click(win, switches[0], 2)  # UIA's Toggle only flips the picture in iCUE
+        state = bool(switches[0].GetTogglePattern().ToggleState)
+        home = win.ButtonControl(searchDepth=3, Name="Home")
+        if home.Exists(1):
+            _invoke(home, 1)
+        return state
+
+
 BRIGHTNESS_MAX = 182  # iCUE's brightness slider runs 0..182
 
 
@@ -335,8 +377,9 @@ def set_sleep_on(on: bool) -> bool:
         switches, _ = open_device_settings(win)
         switch = switches[SWITCH_AUTO_SHUTOFF]
         if (switch.GetTogglePattern().ToggleState == 1) != on:
-            switch.GetTogglePattern().Toggle()
-            time.sleep(1)
+            # a posted click: UIA's Toggle sometimes only flips the picture (seen with Voice
+            # Prompts and with "Start on the System Startup")
+            _click(win, switch, 1.5)
         return switch.GetTogglePattern().ToggleState == 1
 
 
@@ -363,8 +406,9 @@ def set_voice_prompts(on: bool) -> bool:
         switches, _ = open_device_settings(win)
         switch = switches[SWITCH_VOICE_PROMPTS]
         if (switch.GetTogglePattern().ToggleState == 1) != on:
-            switch.GetTogglePattern().Toggle()
-            time.sleep(1)
+            # a posted click: UIA's Toggle sometimes only flips the picture (seen with Voice
+            # Prompts and with "Start on the System Startup")
+            _click(win, switch, 1.5)
         return switch.GetTogglePattern().ToggleState == 1
 
 

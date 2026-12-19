@@ -134,5 +134,7 @@
   "say.pair_failed": "Pairing could not be started.",
   "pair.instructions": "iCUE asks: keep the receiver plugged in and connect the headset to the computer with a USB cable. Waiting for the cable.",
   "pair.starting": "The headset is connected by cable. Pairing starts.",
-  "say.pair_timeout": "No cable within five minutes; pairing stopped."
+  "say.pair_timeout": "No cable within five minutes; pairing stopped.",
+  "label.icue_autostart": "Start iCUE with Windows",
+  "say.icue_autostart_off": "iCUE will not start with Windows. Sound presets and Mic Boost work only while iCUE runs."
 }

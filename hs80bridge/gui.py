@@ -143,6 +143,7 @@ class Frame(wx.Frame):
         self.voice_prompts = self._check(page, sizer, "label.voice_prompts", self.on_voice_prompts)
         self.autostart = self._check(page, sizer, "label.autostart", self.on_autostart)
         self.autostart.SetValue(autostart.is_enabled())
+        self.icue_autostart = self._check(page, sizer, "label.icue_autostart", self.on_icue_autostart)
         self.firmware_button = self._button(page, sizer, "label.firmware", self.on_firmware)
         self.setup_button = self._button(page, sizer, "label.setup", self.on_setup)
         self.setup_button.Hide()
@@ -795,6 +796,10 @@ class Frame(wx.Frame):
         self.mic_boost.Enable(from_icue)
         self.voice_prompts.Enable(from_icue)
         self.firmware_button.Enable(self.icue_running)
+        starts = icue_ui.icue_starts_with_windows()
+        self.icue_autostart.Enable(self.icue_running and starts is not None)
+        if starts is not None:
+            self.icue_autostart.SetValue(starts)
         self.presets_button.Enable(self.icue_running and not self.icue_restarting)
         if from_icue:
             if wx.Window.FindFocus() is not self.mic_boost:
@@ -952,6 +957,26 @@ class Frame(wx.Frame):
         self.Raise()
         self.SetFocus()
         self.notebook.SetFocus()
+
+    def on_icue_autostart(self, _event):
+        wanted = self.icue_autostart.GetValue()
+
+        def work():
+            try:
+                done = icue_ui.set_icue_starts_with_windows(wanted)
+            except Exception:
+                log.exception("iCUE startup")
+                done = None
+            wx.CallAfter(self.after_icue_autostart, wanted, done)
+
+        self.ui_worker.submit(work)
+
+    def after_icue_autostart(self, wanted, done):
+        if done != wanted:
+            self.speak(tr("say.icue_change_failed"), interrupt=True)
+        elif not done:
+            self.speak(tr("say.icue_autostart_off"), interrupt=True)
+        self.refresh_controls()
 
     def on_autostart(self, _event):
         try:

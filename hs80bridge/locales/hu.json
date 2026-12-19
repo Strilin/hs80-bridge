@@ -134,5 +134,7 @@
   "say.pair_failed": "A párosítást nem sikerült elindítani.",
   "pair.instructions": "Az iCUE kéri: a vevőegység legyen csatlakoztatva, és csatlakoztasd a fejhallgatót USB-kábellel a géphez. Várok a kábelre.",
   "pair.starting": "A fejhallgató kábellel csatlakozik. A párosítás indul.",
-  "say.pair_timeout": "Öt percig nem jött kábel, a párosítást leállítottam."
+  "say.pair_timeout": "Öt percig nem jött kábel, a párosítást leállítottam.",
+  "label.icue_autostart": "Az iCUE induljon a Windowssal",
+  "say.icue_autostart_off": "Az iCUE nem indul a Windowssal. Hangszínt váltani és a Mic Boostot állítani csak akkor lehet, ha az iCUE fut."
 }
