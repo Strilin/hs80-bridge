@@ -198,3 +198,17 @@ class HeadsetAudio:
     def set_sidetone_db(self, db: float) -> None:
         if self.sidetone_volume:
             self.sidetone_volume.SetLevelUniform(float(db), None)
+
+
+def set_app_muted(exe_name: str, muted: bool) -> bool:
+    """Mute or unmute every audio session of one program in the Windows volume mixer
+    (used for iCUE's own sounds). False if the program has no audio session yet."""
+    found = False
+    for session in AudioUtilities.GetAllSessions():
+        if session.Process and session.Process.name().lower() == exe_name.lower():
+            found = True
+            volume = session.SimpleAudioVolume
+            if bool(volume.GetMute()) != muted:
+                volume.SetMute(muted, None)
+                log.info("%s sounds %s", exe_name, "muted" if muted else "unmuted")
+    return found

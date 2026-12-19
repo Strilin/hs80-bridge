@@ -8,6 +8,7 @@ DEFAULTS = {
     "language": "auto",  # "auto" follows Windows, otherwise a locale code such as "en"
     "announce_mic": True,  # speak when the microphone boom is raised or lowered
     "announce_mic_with_icue": True,  # also while iCUE runs (its own voice prompts are unreliable)
+    "mute_icue_sounds": False,  # mute iCUE.exe in the Windows volume mixer
     "announce_volume": False,  # speak the volume when the wheel turns (Windows already does)
     "announce_battery_step": 10,  # speak the battery level at every this many percent
 }

@@ -1,0 +1,241 @@
+"""Settings that only iCUE's own window offers, reached through UI Automation.
+
+iCUE's controls carry no names, so they are found by type and order (measured on iCUE 5.54):
+the headset's Device Settings page has one slider 0..10 (Mic Boost) and four switches:
+Auto-Shutoff, battery gauge in the notification area, Voice Prompts, LED off while the mic is on.
+The page is opened with: Home, the first device card (the headset), the gear button of the page.
+
+Qt does not lay out a minimised window, so the window is shown without activation while we work,
+and put back as it was afterwards (closed to the tray, minimised or open). The firmware update
+button is pressed only by update_firmware(), which the user starts explicitly.
+"""
+
+import ctypes
+import logging
+import os
+import subprocess
+import time
+from pathlib import Path
+
+import uiautomation as auto
+
+log = logging.getLogger(__name__)
+
+LAUNCHER = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Corsair" / \
+    "Corsair iCUE5 Software" / "iCUE Launcher.exe"
+WINDOW_CLASS_PREFIX = "MainWindow_QMLTYPE"
+SW_SHOWNOACTIVATE, SW_SHOWMINNOACTIVE = 4, 7
+WM_CLOSE = 0x0010
+SWITCH_AUTO_SHUTOFF, SWITCH_BATTERY_GAUGE, SWITCH_VOICE_PROMPTS, SWITCH_LED_OFF = range(4)
+
+user32 = ctypes.windll.user32
+
+
+class UiError(Exception):
+    pass
+
+
+def _icue_pids():
+    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq iCUE.exe", "/FO", "CSV", "/NH"],
+                         capture_output=True, text=True,
+                         creationflags=subprocess.CREATE_NO_WINDOW).stdout
+    pids = set()
+    for line in out.splitlines():
+        parts = [p.strip('"') for p in line.split('","')]
+        if len(parts) > 1 and parts[0].lower() == "icue.exe":
+            pids.add(int(parts[1]))
+    return pids
+
+
+def _find_window():
+    pids = _icue_pids()
+    for win in auto.GetRootControl().GetChildren():
+        if win.ProcessId in pids and (win.ClassName or "").startswith(WINDOW_CLASS_PREFIX):
+            return win
+    return None
+
+
+def _walk(win):
+    return [c for c, _ in auto.WalkControl(win, maxDepth=60)]
+
+
+def _visible(ctrl):
+    return not ctrl.IsOffscreen
+
+
+class Session:
+    """with Session() as win: ... shows iCUE's window for the work, restores it afterwards."""
+
+    def __enter__(self):
+        self._init = auto.UIAutomationInitializerInThread()
+        win = _find_window()
+        self.prior = "open"
+        if win is None:
+            if not LAUNCHER.exists():
+                raise UiError("iCUE is not installed")
+            self.prior = "closed"
+            subprocess.Popen([str(LAUNCHER)], creationflags=subprocess.CREATE_NO_WINDOW)
+            for _ in range(30):
+                time.sleep(0.5)
+                win = _find_window()
+                if win:
+                    break
+            if win is None:
+                raise UiError("the iCUE window did not appear")
+        self.hwnd = win.NativeWindowHandle
+        if user32.IsIconic(self.hwnd):
+            if self.prior == "open":
+                self.prior = "minimized"
+            user32.ShowWindow(self.hwnd, SW_SHOWNOACTIVATE)
+            time.sleep(1.5)
+        self.win = win
+        return win
+
+    def __exit__(self, *exc):
+        try:
+            if self.prior == "closed":
+                user32.PostMessageW(self.hwnd, WM_CLOSE, 0, 0)  # back to the tray
+            elif self.prior == "minimized":
+                user32.ShowWindow(self.hwnd, SW_SHOWMINNOACTIVE)
+        finally:
+            del self._init
+        return False
+
+
+def _settings_controls(win):
+    controls = [c for c in _walk(win) if _visible(c)]
+    switches = [c for c in controls if c.ControlTypeName == "CheckBoxControl"
+                and "StyledSwitch" in (c.AutomationId or "")]
+    sliders = []
+    for c in controls:
+        if c.ControlTypeName == "SliderControl":
+            try:
+                if c.GetRangeValuePattern().Maximum == 10:
+                    sliders.append(c)
+            except Exception:
+                pass
+    if len(switches) == 4 and len(sliders) == 1:
+        return switches, sliders[0]
+    return None
+
+
+def _invoke(ctrl, wait=2.5):
+    ctrl.GetInvokePattern().Invoke()
+    time.sleep(wait)
+
+
+def open_device_settings(win):
+    found = _settings_controls(win)
+    if found:
+        return found
+    home = win.ButtonControl(searchDepth=3, Name="Home")
+    if not home.Exists(2):
+        raise UiError("Home button not found")
+    _invoke(home)
+    cards = [c for c in _walk(win) if c.ControlTypeName == "ButtonControl"
+             and (c.AutomationId or "").rsplit(".", 1)[-1].startswith("Device_QMLTYPE_")]
+    if not cards:
+        raise UiError("no device in iCUE")
+    _invoke(cards[0], 4)
+    # the gear: the first small round button below the device list on the device page
+    origin = win.GetChildren()[0].BoundingRectangle
+    gears = []
+    for c in _walk(win):
+        r = c.BoundingRectangle
+        x, y = r.left - origin.left, r.top - origin.top
+        if c.ControlTypeName == "ButtonControl" and r.width() == 24 and r.height() == 24 \
+                and 150 < y < 330 and x < 700 and _visible(c):
+            gears.append((y, x, c))
+    if not gears:
+        raise UiError("device settings button not found")
+    _invoke(min(gears, key=lambda g: (g[0], g[1]))[2], 3)
+    found = _settings_controls(win)
+    if not found:
+        raise UiError("device settings page not recognised")
+    return found
+
+
+def read_settings() -> dict:
+    with Session() as win:
+        switches, slider = open_device_settings(win)
+        return {"mic_boost": int(round(slider.GetRangeValuePattern().Value)),
+                "voice_prompts": switches[SWITCH_VOICE_PROMPTS].GetTogglePattern().ToggleState == 1,
+                "firmware_update": _firmware_offer(win)}
+
+
+def set_mic_boost(value: int) -> int:
+    with Session() as win:
+        _, slider = open_device_settings(win)
+        slider.GetRangeValuePattern().SetValue(float(max(0, min(10, value))))
+        time.sleep(1)
+        return int(round(slider.GetRangeValuePattern().Value))
+
+
+def set_voice_prompts(on: bool) -> bool:
+    with Session() as win:
+        switches, _ = open_device_settings(win)
+        switch = switches[SWITCH_VOICE_PROMPTS]
+        if (switch.GetTogglePattern().ToggleState == 1) != on:
+            switch.GetTogglePattern().Toggle()
+            time.sleep(1)
+        return switch.GetTogglePattern().ToggleState == 1
+
+
+# --- firmware ---------------------------------------------------------------------------------
+def _firmware_offer(win):
+    """The text of iCUE's firmware update offer ("v. 5.9.130 is available ..."), or None."""
+    for c in _walk(win):
+        if c.ControlTypeName == "EditControl" and _visible(c):
+            try:
+                value = c.GetValuePattern().Value or ""
+            except Exception:
+                continue
+            if "available" in value and "install" in value:
+                return value
+    return None
+
+
+def firmware_offer():
+    with Session() as win:
+        return _firmware_offer(win)
+
+
+def update_firmware(report, timeout=900):
+    """Press iCUE's "Update Now" and pass every new text iCUE shows to report(text) until the
+    offer is gone or the time runs out. Only ever called after the user asked for it."""
+    with Session() as win:
+        button = win.ButtonControl(searchDepth=6, Name="Update Now")
+        if not button.Exists(3):
+            raise UiError("no firmware update offered")
+        seen = set(_texts(win))  # only what appears after the press is reported
+        log.warning("firmware update started by the user")
+        button.GetInvokePattern().Invoke()
+        end = time.time() + timeout
+        while time.time() < end:
+            time.sleep(2)
+            for text in _texts(win):
+                if text not in seen:
+                    seen.add(text)
+                    log.info("firmware screen: %s", text)
+                    report(text)
+            if not _firmware_offer(win) and not win.ButtonControl(searchDepth=6, Name="Update Now").Exists(0):
+                return True
+        return False
+
+
+def _texts(win):
+    texts = []
+    for c in _walk(win):
+        if not _visible(c):
+            continue
+        if c.Name:
+            texts.append(c.Name)
+        if c.ControlTypeName in ("EditControl", "TextControl"):
+            try:
+                value = c.GetValuePattern().Value
+            except Exception:
+                value = None
+            if value:
+                texts.append(value)
+    return texts
+

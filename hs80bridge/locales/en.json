@@ -56,5 +56,17 @@
   "eq.no_icue": "Available only while iCUE is running",
   "eq.bands_unknown": "The bands are not known.",
   "eq.band": "{band} Hz: {gain} dB",
-  "control.icue_owns": "While iCUE runs, iCUE handles this"
+  "control.icue_owns": "While iCUE runs, iCUE handles this",
+
+  "label.mic_boost": "Microphone boost (Mic Boost), 0–10",
+  "label.voice_prompts": "iCUE's English sounds and voice prompts",
+  "label.firmware": "Firmware update…",
+  "status.firmware_offer": "iCUE offers a firmware update: {text}",
+  "say.icue_change_failed": "Changing the setting in iCUE failed.",
+  "firmware.none": "iCUE offers no firmware update right now.",
+  "firmware.error": "Could not reach iCUE's window, so the update cannot be checked.",
+  "firmware.ask": "iCUE offers a firmware update:\n{text}\n\nThe update takes a few minutes. Meanwhile do not unplug the receiver or the cable, and do not switch the headset off. The program speaks what iCUE shows.\n\nStart the update?",
+  "say.firmware_started": "The firmware update has started. Do not unplug the device.",
+  "say.firmware_done": "The firmware update has finished.",
+  "say.firmware_unknown": "The state of the firmware update is unknown. Check iCUE, or check again."
 }

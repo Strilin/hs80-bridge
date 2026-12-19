@@ -27,7 +27,7 @@
   "status.receiver": "Csatlakozva a vevőn át.",
   "status.cable": "Csatlakozva kábellel.",
   "status.no_reply": "A vevő csatlakozik, de a fejhallgató nem válaszol. Kapcsold be a fejhallgatót.",
-  "status.battery": "Akku: {percent} százalék.",
+  "status.battery": "Akkumulátor: {percent} százalék.",
   "status.charging": "Töltődik.",
   "status.not_charging": "Nem töltődik.",
   "status.mic_up": "A mikrofon fel van hajtva (némítva).",
@@ -42,7 +42,7 @@
   "say.no_device": "Nincs HS80. Dugd be a vevőt vagy a kábelt.",
   "say.switched_off": "A fejhallgató ki van kapcsolva. Kapcsold be.",
   "say.no_reply": "A fejhallgató nem válaszol. Kapcsold be.",
-  "say.battery": "Akku {percent} százalék.",
+  "say.battery": "Akkumulátor {percent} százalék.",
   "say.charging": "Töltés.",
   "say.not_charging": "Töltés vége.",
   "say.mic_on": "Mikrofon be.",
@@ -56,5 +56,17 @@
   "eq.no_icue": "Csak futó iCUE mellett választható",
   "eq.bands_unknown": "A sávok nem ismertek.",
   "eq.band": "{band} Hz: {gain} dB",
-  "control.icue_owns": "Futó iCUE mellett az iCUE kezeli"
+  "control.icue_owns": "Futó iCUE mellett az iCUE kezeli",
+
+  "label.mic_boost": "Mikrofon erősítése (Mic Boost), 0–10",
+  "label.voice_prompts": "Az iCUE angol hangjai és bemondásai",
+  "label.firmware": "Firmware-frissítés…",
+  "status.firmware_offer": "Az iCUE firmware-frissítést kínál: {text}",
+  "say.icue_change_failed": "Az iCUE-ban a beállítás nem sikerült.",
+  "firmware.none": "Az iCUE most nem kínál firmware-frissítést.",
+  "firmware.error": "Az iCUE ablakát nem sikerült elérni, a frissítést nem lehet ellenőrizni.",
+  "firmware.ask": "Az iCUE firmware-frissítést kínál:\n{text}\n\nA frissítés néhány percig tart. Közben ne húzd ki a vevőt és a kábelt, és ne kapcsold ki a fejhallgatót. A program bemondja, amit az iCUE kiír.\n\nElindítod a frissítést?",
+  "say.firmware_started": "A firmware-frissítés elindult. Ne húzd ki az eszközt.",
+  "say.firmware_done": "A firmware-frissítés befejeződött.",
+  "say.firmware_unknown": "A firmware-frissítés állapota nem ismert. Nézd meg az iCUE-ban, vagy kérdezd le újra."
 }

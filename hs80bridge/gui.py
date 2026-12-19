@@ -9,8 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import wx
 
-from . import __version__, bragi, i18n, icue, settings
-from .audio import HeadsetAudio
+from . import __version__, bragi, i18n, icue, icue_ui, settings
+from .audio import HeadsetAudio, set_app_muted
 from .i18n import tr
 from .speech import Speech
 
@@ -31,6 +31,9 @@ class Frame(wx.Frame):
         self.audio = HeadsetAudio()
         self.automation = icue.Automation()
         self.worker = ThreadPoolExecutor(max_workers=1)  # every headset command goes through here
+        self.ui_worker = ThreadPoolExecutor(max_workers=1)  # work in iCUE's window
+        self.icue_settings = None  # read from iCUE's window: mic_boost, voice_prompts, firmware_update
+        self.mic_boost_timer = None
         self.headset = None
         self.connecting = False
         self.link_state = "unknown"  # what we last announced: None / "off" / Link
@@ -131,6 +134,17 @@ class Frame(wx.Frame):
                                             lambda: wx.SpinCtrl(panel, min=1, max=99, initial=10))
         self.sleep_minutes.Bind(wx.EVT_SPINCTRL, self.on_sleep_minutes)
 
+        self.mic_boost = self._labelled(panel, sizer, "label.mic_boost",
+                                        lambda: wx.Slider(panel, minValue=0, maxValue=10))
+        self.mic_boost.SetPageSize(2)
+        self.mic_boost.Bind(wx.EVT_SLIDER, self.on_mic_boost)
+        self.voice_prompts = wx.CheckBox(panel, label=tr("label.voice_prompts"))
+        self.voice_prompts.Bind(wx.EVT_CHECKBOX, self.on_voice_prompts)
+        sizer.Add(self.voice_prompts, 0, wx.ALL, 8)
+        self.firmware_button = wx.Button(panel, label=tr("label.firmware"))
+        self.firmware_button.Bind(wx.EVT_BUTTON, self.on_firmware)
+        sizer.Add(self.firmware_button, 0, wx.ALL, 8)
+
         panel.SetSizer(sizer)
         self.refresh_controls()
 
@@ -155,6 +169,10 @@ class Frame(wx.Frame):
             self.speak(tr("say.switched_off") if link == "off" else tr("say.no_device"))
         if self.icue_running and self.eq_presets:
             self.sync_eq_from_file()
+        if self.icue_running:
+            # iCUE plays its "mic on / mic off" even with its voice prompts off; the session
+            # may be created anew whenever iCUE starts, so this is checked at every poll
+            set_app_muted("iCUE.exe", self.config["mute_icue_sounds"])
         self.refresh_audio()
         self.refresh_status()
 
@@ -196,6 +214,8 @@ class Frame(wx.Frame):
         self.on_info(headset, info)
         if self.icue_running:
             self.load_eq()
+            if self.icue_settings is None:
+                self.load_icue_settings()
 
     def on_info(self, headset, info):
         if headset is not self.headset:
@@ -228,6 +248,7 @@ class Frame(wx.Frame):
             if self.headset:
                 self.worker.submit(self.headset.release_software_mode, False)
             wx.CallLater(4000, self.load_eq)
+            wx.CallLater(6000, self.load_icue_settings)
         else:
             self.speak(tr("say.icue_stopped"))
             self.eq_presets, self.eq_device = [], None
@@ -430,6 +451,8 @@ class Frame(wx.Frame):
             if self.info.get("firmware"):
                 lines.append(tr("status.firmware", version=self.info["firmware"]))
         lines.append(tr("status.icue_on" if self.icue_running else "status.icue_off"))
+        if self.icue_running and self.icue_settings and self.icue_settings.get("firmware_update"):
+            lines.append(tr("status.firmware_offer", text=self.icue_settings["firmware_update"]))
         return lines
 
     def refresh_status(self):
@@ -488,6 +511,15 @@ class Frame(wx.Frame):
         self.eq.Enable(bool(names) and self.icue_running)
         if not names:
             self.eq_text.SetValue(tr("eq.no_icue") if not self.icue_running else "")
+        from_icue = self.icue_running and self.icue_settings is not None
+        self.mic_boost.Enable(from_icue)
+        self.voice_prompts.Enable(from_icue)
+        self.firmware_button.Enable(self.icue_running)
+        if from_icue:
+            if wx.Window.FindFocus() is not self.mic_boost:
+                self.mic_boost.SetValue(self.icue_settings["mic_boost"])
+            self.voice_prompts.SetValue(self.icue_settings["voice_prompts"]
+                                        and not self.config["mute_icue_sounds"])
         self.refresh_status()
 
     def speak(self, text, interrupt=False):
@@ -498,6 +530,115 @@ class Frame(wx.Frame):
         settings.save(self.config)
         wx.MessageBox(tr("language.restart"), tr("app_title"), parent=self)
 
+    # --- settings in iCUE's window ----------------------------------------------------------
+    def load_icue_settings(self):
+        if not self.icue_running:
+            return
+
+        def work():
+            try:
+                result = icue_ui.read_settings()
+            except Exception:
+                log.exception("reading iCUE settings")
+                result = None
+            wx.CallAfter(self.on_icue_settings, result)
+
+        self.ui_worker.submit(work)
+
+    def on_icue_settings(self, result):
+        if result is not None:
+            log.info("iCUE settings: %s", result)
+            self.icue_settings = result
+        self.refresh_controls()
+
+    def on_mic_boost(self, _event):
+        if self.mic_boost_timer:
+            self.mic_boost_timer.Stop()
+        self.mic_boost_timer = wx.CallLater(700, self.apply_mic_boost)
+
+    def apply_mic_boost(self):
+        self.mic_boost_timer = None
+        value = self.mic_boost.GetValue()
+
+        def work():
+            try:
+                done = icue_ui.set_mic_boost(value)
+            except Exception:
+                log.exception("Mic Boost")
+                done = None
+            wx.CallAfter(self.after_icue_change, "mic_boost", done, value)
+
+        self.ui_worker.submit(work)
+
+    def on_voice_prompts(self, _event):
+        value = self.voice_prompts.GetValue()
+        self.config["mute_icue_sounds"] = not value
+        self.config["announce_mic_with_icue"] = not value
+        settings.save(self.config)
+        set_app_muted("iCUE.exe", not value)
+
+        def work():
+            try:
+                done = icue_ui.set_voice_prompts(value)
+            except Exception:
+                log.exception("Voice Prompts")
+                done = None
+            wx.CallAfter(self.after_icue_change, "voice_prompts", done, value)
+
+        self.ui_worker.submit(work)
+
+    def after_icue_change(self, key, done, wanted):
+        if done is None or done != wanted:
+            self.speak(tr("say.icue_change_failed"), interrupt=True)
+            self.load_icue_settings()
+            return
+        log.info("iCUE %s = %s", key, done)
+        if self.icue_settings is not None:
+            self.icue_settings[key] = done
+
+    def on_firmware(self, _event):
+        self.firmware_button.Disable()
+
+        def work():
+            try:
+                offer = icue_ui.firmware_offer()
+            except Exception:
+                log.exception("firmware offer")
+                offer = False
+            wx.CallAfter(self.ask_firmware, offer)
+
+        self.ui_worker.submit(work)
+
+    def ask_firmware(self, offer):
+        self.firmware_button.Enable(self.icue_running)
+        if offer is False:
+            wx.MessageBox(tr("firmware.error"), tr("app_title"), wx.ICON_ERROR, self)
+            return
+        if not offer:
+            wx.MessageBox(tr("firmware.none"), tr("app_title"), wx.ICON_INFORMATION, self)
+            return
+        answer = wx.MessageBox(tr("firmware.ask", text=offer), tr("app_title"),
+                               wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING, self)
+        if answer != wx.YES:
+            return
+        self.firmware_button.Disable()
+        self.speak(tr("say.firmware_started"), interrupt=True)
+
+        def work():
+            try:
+                ok = icue_ui.update_firmware(lambda text: wx.CallAfter(self.speak, text))
+            except Exception:
+                log.exception("firmware update")
+                ok = False
+            wx.CallAfter(self.firmware_done, ok)
+
+        self.ui_worker.submit(work)
+
+    def firmware_done(self, ok):
+        self.speak(tr("say.firmware_done" if ok else "say.firmware_unknown"), interrupt=True)
+        self.firmware_button.Enable(self.icue_running)
+        self.load_icue_settings()
+
     def on_close(self, event):
         self.timer.Stop()
         headset, self.headset = self.headset, None
@@ -505,6 +646,7 @@ class Frame(wx.Frame):
             # restore the hardware mode before the process ends
             self.worker.submit(headset.close).result(timeout=5)
         self.worker.shutdown(wait=False)
+        self.ui_worker.shutdown(wait=False, cancel_futures=True)
         event.Skip()
 
 
