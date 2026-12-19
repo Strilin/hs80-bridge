@@ -145,6 +145,7 @@ class Frame(wx.Frame):
         self.autostart.SetValue(autostart.is_enabled())
         self.icue_autostart = self._check(page, sizer, "label.icue_autostart", self.on_icue_autostart)
         self.firmware_button = self._button(page, sizer, "label.firmware", self.on_firmware)
+        self.icue_update_button = self._button(page, sizer, "label.icue_update", self.on_icue_update)
         self.setup_button = self._button(page, sizer, "label.setup", self.on_setup)
         self.setup_button.Hide()
         self.general_sizer = sizer
@@ -707,6 +708,55 @@ class Frame(wx.Frame):
 
         threading.Thread(target=work, daemon=True).start()
 
+    def on_icue_update(self, _event):
+        if self.setup_running:
+            return
+        self.setup_running = True
+        self.icue_update_button.Disable()
+        self.speak(tr("say.update_checking"), interrupt=True)
+
+        def work():
+            try:
+                versions = icue_setup.update_available()
+            except Exception:
+                log.exception("iCUE update check")
+                versions = None
+            wx.CallAfter(self.ask_icue_update, versions)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def ask_icue_update(self, versions):
+        self.setup_running = False
+        self.icue_update_button.Enable()
+        if versions is None or versions[0] is None:
+            self.speak(tr("say.update_check_failed"), interrupt=True)
+            return
+        installed, available = versions
+        if not available:
+            self.speak(tr("say.update_none", version=installed), interrupt=True)
+            return
+        if wx.MessageBox(tr("update.ask", installed=installed, available=available), tr("app_title"),
+                         wx.YES_NO | wx.ICON_QUESTION, self) != wx.YES:
+            return
+        self.setup_running = True
+        self.icue_update_button.Disable()
+        self.icue_restarting = True  # the installer stops and starts iCUE: no announcements meanwhile
+        say = lambda key: wx.CallAfter(self.speak, tr(key), True)
+
+        def work():
+            ok = icue_setup.upgrade_icue(say)
+            wx.CallAfter(self.icue_update_done, ok)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def icue_update_done(self, ok):
+        self.setup_running = False
+        self.icue_restarting = False
+        self.icue_update_button.Enable()
+        self.speak(tr("say.update_done" if ok else "say.update_failed"), interrupt=True)
+        wx.CallLater(5000, self.load_eq)
+        wx.CallLater(8000, self.load_icue_settings)
+
     def setup_done(self, result):
         self.setup_running = False
         self.setup_button.Enable()
@@ -796,6 +846,9 @@ class Frame(wx.Frame):
         self.mic_boost.Enable(from_icue)
         self.voice_prompts.Enable(from_icue)
         self.firmware_button.Enable(self.icue_running)
+        if self.icue_update_button.IsShown() != icue_setup.installed():
+            self.icue_update_button.Show(icue_setup.installed())
+            self.general_sizer.Layout()
         starts = icue_ui.icue_starts_with_windows()
         self.icue_autostart.Enable(self.icue_running and starts is not None)
         if starts is not None:

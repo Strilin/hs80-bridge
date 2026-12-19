@@ -136,5 +136,13 @@
   "pair.starting": "A fejhallgató kábellel csatlakozik. A párosítás indul.",
   "say.pair_timeout": "Öt percig nem jött kábel, a párosítást leállítottam.",
   "label.icue_autostart": "Az iCUE induljon a Windowssal",
-  "say.icue_autostart_off": "Az iCUE nem indul a Windowssal. Hangszínt váltani és a Mic Boostot állítani csak akkor lehet, ha az iCUE fut."
+  "say.icue_autostart_off": "Az iCUE nem indul a Windowssal. Hangszínt váltani és a Mic Boostot állítani csak akkor lehet, ha az iCUE fut.",
+  "label.icue_update": "iCUE frissítésének keresése",
+  "say.update_checking": "Az iCUE frissítésének keresése.",
+  "say.update_check_failed": "Nem sikerült megnézni, van-e frissítés. A Windows csomagkezelője (winget) nem válaszolt.",
+  "say.update_none": "Az iCUE naprakész, verzió: {version}.",
+  "update.ask": "Az iCUE új verziója érhető el.\nMost: {installed}\nÚj: {available}\n\nA frissítés néhány percig tart; közben az iCUE leáll és újraindul, a hangszínváltás addig nem működik. Ha a Windows engedélyt kér, fogadd el.\n\nFrissítsem?",
+  "update.installing": "Az iCUE frissítése. Ez néhány percig tart.",
+  "say.update_done": "Az iCUE frissítése kész.",
+  "say.update_failed": "Az iCUE frissítése nem sikerült. A részletek a program naplójában vannak."
 }

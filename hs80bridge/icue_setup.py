@@ -143,3 +143,36 @@ def setup(report) -> str:
             return "failed"
         fresh = True
     return "restart" if fresh else "ok"  # the HS80 package brings the Corsair audio driver
+
+
+def _winget(*args, timeout=120):
+    return subprocess.run(["winget", *args, "--accept-source-agreements", "--disable-interactivity"],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=timeout, creationflags=NO_WINDOW)
+
+
+def update_available():
+    """(installed, available) versions per winget; available is None when up to date.
+    Raises OSError / TimeoutExpired if winget cannot be asked."""
+    out = _winget("list", "--id", WINGET_ID, "--exact").stdout
+    for line in out.splitlines():
+        if WINGET_ID in line:
+            fields = line.split(WINGET_ID, 1)[1].split()
+            # columns after the id: Version [Available] Source
+            if len(fields) >= 3:
+                return fields[0], fields[1]
+            return (fields[0] if fields else None), None
+    return None, None
+
+
+def upgrade_icue(report) -> bool:
+    """winget runs iCUE's installer silently; it stops and restarts iCUE itself."""
+    report("update.installing")
+    try:
+        proc = _winget("upgrade", "--id", WINGET_ID, "--exact", "--silent",
+                       "--accept-package-agreements", timeout=1800)
+    except (OSError, subprocess.TimeoutExpired):
+        log.exception("winget upgrade")
+        return False
+    log.info("winget upgrade: exit %s\n%s", proc.returncode, proc.stdout[-2000:])
+    return proc.returncode == 0

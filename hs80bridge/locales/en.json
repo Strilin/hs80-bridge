@@ -136,5 +136,13 @@
   "pair.starting": "The headset is connected by cable. Pairing starts.",
   "say.pair_timeout": "No cable within five minutes; pairing stopped.",
   "label.icue_autostart": "Start iCUE with Windows",
-  "say.icue_autostart_off": "iCUE will not start with Windows. Sound presets and Mic Boost work only while iCUE runs."
+  "say.icue_autostart_off": "iCUE will not start with Windows. Sound presets and Mic Boost work only while iCUE runs.",
+  "label.icue_update": "Check for iCUE updates",
+  "say.update_checking": "Checking for iCUE updates.",
+  "say.update_check_failed": "Could not check for updates: the Windows package manager (winget) did not answer.",
+  "say.update_none": "iCUE is up to date, version {version}.",
+  "update.ask": "A new iCUE version is available.\nNow: {installed}\nNew: {available}\n\nThe update takes a few minutes; iCUE stops and starts again meanwhile, and sound presets do not work until then. If Windows asks for permission, accept.\n\nUpdate now?",
+  "update.installing": "Updating iCUE. This takes a few minutes.",
+  "say.update_done": "iCUE has been updated.",
+  "say.update_failed": "Updating iCUE failed. Details are in the program's log."
 }
