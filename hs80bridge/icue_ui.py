@@ -160,12 +160,72 @@ def open_device_settings(win):
     return found
 
 
+BRIGHTNESS_MAX = 182  # iCUE's brightness slider runs 0..182
+
+
+def _brightness_bar(win):
+    for c in _walk(win):
+        if c.ControlTypeName == "ProgressBarControl" and _visible(c):
+            try:
+                if c.GetRangeValuePattern().Maximum == BRIGHTNESS_MAX:
+                    return c
+            except Exception:
+                pass
+    raise UiError("brightness slider not found")
+
+
+def _minutes_field(win):
+    for c in _walk(win):
+        if c.ControlTypeName == "EditControl" and "TextFieldWithMenu" in (c.AutomationId or "") \
+                and _visible(c):
+            return c
+    raise UiError("auto-off minutes field not found")
+
+
 def read_settings() -> dict:
     with Session() as win:
         switches, slider = open_device_settings(win)
+        try:
+            minutes = int(_minutes_field(win).GetValuePattern().Value)
+        except (UiError, ValueError):
+            minutes = None
         return {"mic_boost": int(round(slider.GetRangeValuePattern().Value)),
                 "voice_prompts": switches[SWITCH_VOICE_PROMPTS].GetTogglePattern().ToggleState == 1,
+                "brightness": round(_brightness_bar(win).GetRangeValuePattern().Value
+                                    * 100 / BRIGHTNESS_MAX),
+                "sleep_on": switches[SWITCH_AUTO_SHUTOFF].GetTogglePattern().ToggleState == 1,
+                "sleep_minutes": minutes,
                 "firmware_update": _firmware_offer(win)}
+
+
+def set_brightness(percent: int) -> int:
+    """Percent 0..100; iCUE mixes it into the colours it sends."""
+    with Session() as win:
+        open_device_settings(win)
+        bar = _brightness_bar(win)
+        bar.GetRangeValuePattern().SetValue(float(round(max(0, min(100, percent)) * BRIGHTNESS_MAX / 100)))
+        time.sleep(1)
+        return round(bar.GetRangeValuePattern().Value * 100 / BRIGHTNESS_MAX)
+
+
+def set_sleep_on(on: bool) -> bool:
+    with Session() as win:
+        switches, _ = open_device_settings(win)
+        switch = switches[SWITCH_AUTO_SHUTOFF]
+        if (switch.GetTogglePattern().ToggleState == 1) != on:
+            switch.GetTogglePattern().Toggle()
+            time.sleep(1)
+        return switch.GetTogglePattern().ToggleState == 1
+
+
+def set_sleep_minutes(minutes: int) -> int:
+    """Measured: iCUE writes the new time to the headset a few seconds later."""
+    with Session() as win:
+        open_device_settings(win)
+        field = _minutes_field(win)
+        field.GetValuePattern().SetValue(str(max(1, min(99, minutes))))
+        time.sleep(3)
+        return int(field.GetValuePattern().Value)
 
 
 def set_mic_boost(value: int) -> int:

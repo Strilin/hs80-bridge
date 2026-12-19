@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import wx
 
-from . import __version__, bragi, i18n, icue, icue_ui, settings
+from . import __version__, autostart, bragi, i18n, icue, icue_ui, settings, tray
 from .audio import HeadsetAudio, set_app_muted
 from .i18n import tr
 from .presets_dialog import PresetsDialog
@@ -19,9 +19,9 @@ log = logging.getLogger(__name__)
 
 POLL_MS = 2000  # looking for the headset and for iCUE
 VOLUME_SPEAK_DELAY = 400  # ms after the last wheel step
-RETRY_READ_EVERY = 3
+RETRY_READ_EVERY = 3  # polls between reads while the headset does not answer
 SHORT_PRESS = 1.0  # s; longer presses are not EQ changes
-EQ_SAVE_DELAY = 90  # s; iCUE saves the active preset about 45 s after a change  # polls between reads while the headset does not answer
+EQ_SAVE_DELAY = 90  # s; iCUE saves the active preset about 45 s after a change
 
 
 class Frame(wx.Frame):
@@ -35,6 +35,7 @@ class Frame(wx.Frame):
         self.ui_worker = ThreadPoolExecutor(max_workers=1)  # work in iCUE's window
         self.icue_settings = None  # read from iCUE's window: mic_boost, voice_prompts, firmware_update
         self.mic_boost_timer = None
+        self.debounce_timers = {}
         self.icue_restarting = False  # we stop and start iCUE ourselves
         self.headset = None
         self.connecting = False
@@ -53,9 +54,12 @@ class Frame(wx.Frame):
         self.poll_count = 0
         self._updating = False
 
+        self.quitting = False
         self._build_menu()
         self._build_controls()
+        self.tray = tray.Tray(self)
         self.Bind(wx.EVT_CLOSE, self.on_close)
+        self.Bind(wx.EVT_CHAR_HOOK, self.on_key)
         self.timer = wx.Timer(self)
         self.Bind(wx.EVT_TIMER, lambda e: self.poll(), self.timer)
         self.timer.Start(POLL_MS)
@@ -68,8 +72,10 @@ class Frame(wx.Frame):
         item = file_menu.Append(wx.ID_ANY, tr("menu.speak_status"))
         self.Bind(wx.EVT_MENU, lambda e: self.speak_status(), item)
         file_menu.AppendSeparator()
+        item = file_menu.Append(wx.ID_ANY, tr("menu.hide"))
+        self.Bind(wx.EVT_MENU, lambda e: self.hide_to_tray(), item)
         item = file_menu.Append(wx.ID_EXIT, tr("menu.exit"))
-        self.Bind(wx.EVT_MENU, lambda e: self.Close(), item)
+        self.Bind(wx.EVT_MENU, lambda e: self.quit(), item)
         bar.Append(file_menu, tr("menu.file"))
 
         lang_menu = wx.Menu()
@@ -97,60 +103,74 @@ class Frame(wx.Frame):
         sizer.Add(widget, 0, wx.EXPAND | wx.ALL, 8)
         return widget
 
-    def _build_controls(self):
-        panel = wx.Panel(self)
+    def _page(self, key):
+        page = wx.Panel(self.notebook)
         sizer = wx.BoxSizer(wx.VERTICAL)
-        self.status = self._labelled(panel, sizer, "label.status", lambda: wx.TextCtrl(
-            panel, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP, size=(-1, 130)))
+        page.SetSizer(sizer)
+        self.notebook.AddPage(page, tr(key))
+        return page, sizer
 
-        self.eq = self._labelled(panel, sizer, "label.eq", lambda: wx.Choice(panel))
+    def _check(self, page, sizer, key, handler):
+        box = wx.CheckBox(page, label=tr(key))
+        box.Bind(wx.EVT_CHECKBOX, handler)
+        sizer.Add(box, 0, wx.ALL, 8)
+        return box
+
+    def _button(self, page, sizer, key, handler):
+        button = wx.Button(page, label=tr(key))
+        button.Bind(wx.EVT_BUTTON, handler)
+        sizer.Add(button, 0, wx.ALL, 8)
+        return button
+
+    def _build_controls(self):
+        # Ctrl+Tab / Ctrl+Shift+Tab switch between the tabs
+        self.notebook = wx.Notebook(self)
+
+        page, sizer = self._page("tab.general")
+        self.status = self._labelled(page, sizer, "label.status", lambda: wx.TextCtrl(
+            page, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP, size=(-1, 160)))
+        self.voice_prompts = self._check(page, sizer, "label.voice_prompts", self.on_voice_prompts)
+        self.autostart = self._check(page, sizer, "label.autostart", self.on_autostart)
+        self.autostart.SetValue(autostart.is_enabled())
+        self.firmware_button = self._button(page, sizer, "label.firmware", self.on_firmware)
+
+        page, sizer = self._page("tab.sound")
+        self.eq = self._labelled(page, sizer, "label.eq", lambda: wx.Choice(page))
         self.eq.Bind(wx.EVT_CHOICE, self.on_eq)
-        self.eq_text = self._labelled(panel, sizer, "label.eq_bands", lambda: wx.TextCtrl(
-            panel, style=wx.TE_MULTILINE | wx.TE_READONLY, size=(-1, 70)))
-        self.presets_button = wx.Button(panel, label=tr("label.presets"))
-        self.presets_button.Bind(wx.EVT_BUTTON, self.on_presets)
-        sizer.Add(self.presets_button, 0, wx.ALL, 8)
+        self.eq_text = self._labelled(page, sizer, "label.eq_bands", lambda: wx.TextCtrl(
+            page, style=wx.TE_MULTILINE | wx.TE_READONLY, size=(-1, 160)))
+        self.presets_button = self._button(page, sizer, "label.presets", self.on_presets)
 
-        self.sidetone_on = wx.CheckBox(panel, label=tr("label.sidetone_on"))
-        self.sidetone_on.Bind(wx.EVT_CHECKBOX, self.on_sidetone_on)
-        sizer.Add(self.sidetone_on, 0, wx.ALL, 8)
-        self.sidetone_level = self._labelled(panel, sizer, "label.sidetone_level",
-                                             lambda: wx.Slider(panel, minValue=-42, maxValue=4))
+        page, sizer = self._page("tab.microphone")
+        self.mic_muted = self._check(page, sizer, "label.mic_muted",
+                                     lambda e: self.audio.set_mic_muted(self.mic_muted.GetValue()))
+        self.mic_level = self._labelled(page, sizer, "label.mic_level",
+                                        lambda: wx.Slider(page, minValue=0, maxValue=100))
+        self.mic_level.SetPageSize(10)
+        self.mic_level.Bind(wx.EVT_SLIDER, lambda e: self.audio.set_mic_percent(self.mic_level.GetValue()))
+        self.mic_boost = self._labelled(page, sizer, "label.mic_boost",
+                                        lambda: wx.Slider(page, minValue=0, maxValue=10))
+        self.mic_boost.SetPageSize(2)
+        self.mic_boost.Bind(wx.EVT_SLIDER, self.on_mic_boost)
+        self.sidetone_on = self._check(page, sizer, "label.sidetone_on", self.on_sidetone_on)
+        self.sidetone_level = self._labelled(page, sizer, "label.sidetone_level",
+                                             lambda: wx.Slider(page, minValue=-42, maxValue=4))
         self.sidetone_level.SetLineSize(2)
         self.sidetone_level.SetPageSize(6)
         self.sidetone_level.Bind(wx.EVT_SLIDER, self.on_sidetone_level)
 
-        self.mic_level = self._labelled(panel, sizer, "label.mic_level",
-                                        lambda: wx.Slider(panel, minValue=0, maxValue=100))
-        self.mic_level.SetPageSize(10)
-        self.mic_level.Bind(wx.EVT_SLIDER, lambda e: self.audio.set_mic_percent(self.mic_level.GetValue()))
-        self.mic_muted = wx.CheckBox(panel, label=tr("label.mic_muted"))
-        self.mic_muted.Bind(wx.EVT_CHECKBOX, lambda e: self.audio.set_mic_muted(self.mic_muted.GetValue()))
-        sizer.Add(self.mic_muted, 0, wx.ALL, 8)
-
-        self.brightness = self._labelled(panel, sizer, "label.brightness",
-                                         lambda: wx.Slider(panel, minValue=0, maxValue=100))
+        page, sizer = self._page("tab.headset")
+        self.brightness = self._labelled(page, sizer, "label.brightness",
+                                         lambda: wx.Slider(page, minValue=0, maxValue=100))
         self.brightness.SetPageSize(10)
         self.brightness.Bind(wx.EVT_SLIDER, self.on_brightness)
-        self.sleep_on = wx.CheckBox(panel, label=tr("label.sleep_on"))
-        self.sleep_on.Bind(wx.EVT_CHECKBOX, self.on_sleep_on)
-        sizer.Add(self.sleep_on, 0, wx.ALL, 8)
-        self.sleep_minutes = self._labelled(panel, sizer, "label.sleep_minutes",
-                                            lambda: wx.SpinCtrl(panel, min=1, max=99, initial=10))
+        self.sleep_on = self._check(page, sizer, "label.sleep_on", self.on_sleep_on)
+        self.sleep_minutes = self._labelled(page, sizer, "label.sleep_minutes",
+                                            lambda: wx.SpinCtrl(page, min=1, max=99, initial=10))
         self.sleep_minutes.Bind(wx.EVT_SPINCTRL, self.on_sleep_minutes)
+        self.headset_note = wx.StaticText(page, label="")
+        sizer.Add(self.headset_note, 0, wx.ALL, 8)
 
-        self.mic_boost = self._labelled(panel, sizer, "label.mic_boost",
-                                        lambda: wx.Slider(panel, minValue=0, maxValue=10))
-        self.mic_boost.SetPageSize(2)
-        self.mic_boost.Bind(wx.EVT_SLIDER, self.on_mic_boost)
-        self.voice_prompts = wx.CheckBox(panel, label=tr("label.voice_prompts"))
-        self.voice_prompts.Bind(wx.EVT_CHECKBOX, self.on_voice_prompts)
-        sizer.Add(self.voice_prompts, 0, wx.ALL, 8)
-        self.firmware_button = wx.Button(panel, label=tr("label.firmware"))
-        self.firmware_button.Bind(wx.EVT_BUTTON, self.on_firmware)
-        sizer.Add(self.firmware_button, 0, wx.ALL, 8)
-
-        panel.SetSizer(sizer)
         self.refresh_controls()
 
     # --- the loop: find the headset, follow iCUE ---------------------------------------------
@@ -470,23 +490,47 @@ class Frame(wx.Frame):
         self.audio.set_sidetone_db(value)
 
     def on_brightness(self, _event):
-        if self.headset and not self.icue_running:
+        if self.icue_running:
+            self.debounce("brightness", icue_ui.set_brightness, self.brightness.GetValue())
+        elif self.headset:
             value = self.brightness.GetValue() * 10
             self.worker.submit(self.headset.set, bragi.PROP_BRIGHTNESS, value)
             self.info["brightness"] = value
 
     def on_sleep_on(self, _event):
-        if self.headset and not self.icue_running:
-            on = int(self.sleep_on.GetValue())
-            self.worker.submit(self.headset.set, bragi.PROP_SLEEP_ENABLED, on)
-            self.info["sleep_on"] = on
-            self.sleep_minutes.Enable(bool(on))
+        on = self.sleep_on.GetValue()
+        self.sleep_minutes.Enable(on)
+        if self.icue_running:
+            self.run_icue_change("sleep_on", icue_ui.set_sleep_on, on)
+        elif self.headset:
+            self.worker.submit(self.headset.set, bragi.PROP_SLEEP_ENABLED, int(on))
+            self.info["sleep_on"] = int(on)
 
     def on_sleep_minutes(self, _event):
-        if self.headset and not self.icue_running:
+        if self.icue_running:
+            self.debounce("sleep_minutes", icue_ui.set_sleep_minutes, self.sleep_minutes.GetValue())
+        elif self.headset:
             ms = self.sleep_minutes.GetValue() * 60000
             self.worker.submit(self.headset.set, bragi.PROP_SLEEP_TIMEOUT, ms, 4)
             self.info["sleep_ms"] = ms
+
+    def debounce(self, key, func, value, delay=700):
+        """Sliders and spin boxes send many steps; only the last one goes to iCUE."""
+        timer = self.debounce_timers.get(key)
+        if timer:
+            timer.Stop()
+        self.debounce_timers[key] = wx.CallLater(delay, self.run_icue_change, key, func, value)
+
+    def run_icue_change(self, key, func, value):
+        def work():
+            try:
+                done = func(value)
+            except Exception:
+                log.exception("iCUE %s", key)
+                done = None
+            wx.CallAfter(self.after_icue_change, key, done, value)
+
+        self.ui_worker.submit(work)
 
     # --- showing state ----------------------------------------------------------------------
     def battery_percent(self):
@@ -545,17 +589,30 @@ class Frame(wx.Frame):
         if has_audio:
             self.refresh_audio()
 
-        own = connected and not self.icue_running
-        for widget in (self.brightness, self.sleep_on):
-            widget.Enable(own)
-            widget.SetToolTip(None if own else tr("control.icue_owns"))
-        self.sleep_minutes.Enable(own and bool(self.info.get("sleep_on")))
-        if self.info.get("brightness") is not None:
-            self.brightness.SetValue(round(self.info["brightness"] / 10))
-        if self.info.get("sleep_on") is not None:
-            self.sleep_on.SetValue(bool(self.info["sleep_on"]))
-        if self.info.get("sleep_ms"):
-            self.sleep_minutes.SetValue(max(1, round(self.info["sleep_ms"] / 60000)))
+        # with iCUE running these go through iCUE's window, otherwise straight to the headset
+        via_icue = self.icue_running and self.icue_settings is not None
+        usable = via_icue or (connected and not self.icue_running)
+        focus = wx.Window.FindFocus()
+        if via_icue:
+            values = (self.icue_settings.get("brightness"), self.icue_settings.get("sleep_on"),
+                      self.icue_settings.get("sleep_minutes"))
+        else:
+            ms = self.info.get("sleep_ms")
+            values = (None if self.info.get("brightness") is None else round(self.info["brightness"] / 10),
+                      None if self.info.get("sleep_on") is None else bool(self.info["sleep_on"]),
+                      max(1, round(ms / 60000)) if ms else None)
+        self.brightness.Enable(usable)
+        self.sleep_on.Enable(usable)
+        if values[0] is not None and focus is not self.brightness:
+            self.brightness.SetValue(values[0])
+        if values[1] is not None:
+            self.sleep_on.SetValue(values[1])
+        if values[2] is not None and focus is not self.sleep_minutes:
+            self.sleep_minutes.SetValue(values[2])
+        self.sleep_minutes.Enable(usable and self.sleep_on.GetValue())
+        note = "" if usable else tr("control.not_connected")
+        if self.headset_note.GetLabel() != note:
+            self.headset_note.SetLabel(note)
 
         names = [name for _, name in self.eq_presets] if self.icue_running else []
         if self.eq.GetItems() != names:
@@ -647,7 +704,8 @@ class Frame(wx.Frame):
         self.ui_worker.submit(work)
 
     def after_icue_change(self, key, done, wanted):
-        if done is None or done != wanted:
+        close_enough = key == "brightness" and done is not None and abs(done - wanted) <= 1
+        if done is None or (done != wanted and not close_enough):
             self.speak(tr("say.icue_change_failed"), interrupt=True)
             self.load_icue_settings()
             return
@@ -698,7 +756,45 @@ class Frame(wx.Frame):
         self.firmware_button.Enable(self.icue_running)
         self.load_icue_settings()
 
+    # --- tray -------------------------------------------------------------------------------
+    def hide_to_tray(self, speak=True):
+        self.Hide()
+        if speak:
+            self.speak(tr("say.in_tray"), interrupt=True)
+
+    def show_window(self):
+        if self.IsIconized():
+            self.Iconize(False)
+        self.Show()
+        self.Raise()
+        self.SetFocus()
+        self.notebook.SetFocus()
+
+    def on_autostart(self, _event):
+        try:
+            autostart.set_enabled(self.autostart.GetValue())
+        except OSError:
+            log.exception("autostart")
+            self.autostart.SetValue(autostart.is_enabled())
+
+    def on_key(self, event):
+        if event.GetKeyCode() == wx.WXK_ESCAPE and not event.HasAnyModifiers():
+            self.hide_to_tray()
+        else:
+            event.Skip()
+
+    def quit(self):
+        self.quitting = True
+        self.Close()
+
     def on_close(self, event):
+        if not self.quitting and event.CanVeto():
+            event.Veto()
+            self.hide_to_tray()
+            return
+        if self.tray:
+            self.tray.RemoveIcon()
+            self.tray.Destroy()
         self.timer.Stop()
         headset, self.headset = self.headset, None
         if headset:
@@ -723,8 +819,16 @@ def main():
     config = settings.load()
     i18n.set_language(config["language"])
     app = wx.App()
+    checker = wx.SingleInstanceChecker("HS80Bridge-" + wx.GetUserId())
+    if checker.IsAnotherRunning():
+        # a second start (e.g. from the Start menu) only brings the running one forward
+        tray.signal_running_instance()
+        return 0
     frame = Frame(config)
-    frame.Show()
+    if "--tray" in sys.argv:
+        frame.speak(tr("say.started_in_tray"))
+    else:
+        frame.Show()
     log.info("HS80 Bridge %s started", __version__)
     try:
         app.MainLoop()

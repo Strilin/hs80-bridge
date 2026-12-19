@@ -8,7 +8,7 @@
   "menu.language_auto": "A Windows nyelve",
   "menu.help": "&Súgó",
   "menu.about": "&Névjegy",
-  "about.text": "HS80 Bridge {version}\nAkadálymentes vezérlő a CORSAIR HS80 RGB Wireless fejhallgatóhoz.\nNem hivatalos program, a CORSAIR nem támogatja, és nem áll kapcsolatban vele.",
+  "about.text": "HS80 Bridge {version}\nAkadálymentes vezérlő a CORSAIR HS80 RGB Wireless fejhallgatóhoz.\nNem hivatalos program, a CORSAIR nem támogatja, és nem áll kapcsolatban vele.\nAz ablak bárhonnan előhozható: Ctrl+Alt+Shift+H. Esc: elrejtés a tálcára.",
   "language.restart": "A nyelv a program következő indításakor változik meg.",
 
   "label.status": "Állapot",
@@ -91,5 +91,16 @@
   "say.presets_saving": "Mentés. Az iCUE újraindul, ez körülbelül fél percig tart.",
   "say.presets_saved": "Mentve. Hangszín: {name}.",
   "say.presets_saved_plain": "Mentve.",
-  "say.presets_failed": "A hangszínek mentése nem sikerült."
+  "say.presets_failed": "A hangszínek mentése nem sikerült.",
+
+  "tab.general": "Általános",
+  "tab.sound": "Hangszín",
+  "tab.microphone": "Mikrofon",
+  "tab.headset": "Fejhallgató",
+  "label.autostart": "Indítás a Windowsszal (a tálcán)",
+  "menu.hide": "Ablak elrejtése a tálcára\tEsc",
+  "tray.open": "HS80 Bridge megnyitása",
+  "say.in_tray": "A HS80 Bridge a tálcán fut tovább. Előhozás: Ctrl+Alt+Shift+H.",
+  "say.started_in_tray": "HS80 Bridge elindult.",
+  "control.not_connected": "A fejhallgató nincs csatlakoztatva."
 }

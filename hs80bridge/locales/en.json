@@ -8,7 +8,7 @@
   "menu.language_auto": "Windows language",
   "menu.help": "&Help",
   "menu.about": "&About",
-  "about.text": "HS80 Bridge {version}\nAn accessible controller for the CORSAIR HS80 RGB Wireless headset.\nUnofficial; not affiliated with, endorsed by or sponsored by CORSAIR.",
+  "about.text": "HS80 Bridge {version}\nAn accessible controller for the CORSAIR HS80 RGB Wireless headset.\nUnofficial; not affiliated with, endorsed by or sponsored by CORSAIR.\nBring the window up from anywhere: Ctrl+Alt+Shift+H. Esc hides it to the notification area.",
   "language.restart": "The language changes the next time the program starts.",
 
   "label.status": "Status",
@@ -91,5 +91,16 @@
   "say.presets_saving": "Saving. iCUE restarts; this takes about half a minute.",
   "say.presets_saved": "Saved. Sound: {name}.",
   "say.presets_saved_plain": "Saved.",
-  "say.presets_failed": "Saving the presets failed."
+  "say.presets_failed": "Saving the presets failed.",
+
+  "tab.general": "General",
+  "tab.sound": "Sound",
+  "tab.microphone": "Microphone",
+  "tab.headset": "Headset",
+  "label.autostart": "Start with Windows (in the notification area)",
+  "menu.hide": "Hide window to the notification area\tEsc",
+  "tray.open": "Open HS80 Bridge",
+  "say.in_tray": "HS80 Bridge keeps running in the notification area. Bring it back with Ctrl+Alt+Shift+H.",
+  "say.started_in_tray": "HS80 Bridge started.",
+  "control.not_connected": "The headset is not connected."
 }
