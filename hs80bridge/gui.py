@@ -183,16 +183,16 @@ class Frame(wx.Frame):
                                          lambda: wx.Slider(page, minValue=0, maxValue=100))
         self.brightness.SetPageSize(10)
         self.brightness.Bind(wx.EVT_SLIDER, self.on_brightness)
-        self.sleep_on = self._check(page, sizer, "label.sleep_on", self.on_sleep_on)
-        self.sleep_minutes = self._labelled(page, sizer, "label.sleep_minutes",
-                                            lambda: wx.SpinCtrl(page, min=1, max=99, initial=10))
-        self.sleep_minutes.Bind(wx.EVT_SPINCTRL, self.on_sleep_minutes)
         self.light_color = self._labelled(page, sizer, "label.light_color", lambda: wx.Choice(
             page, choices=[tr("color." + name) for name in LIGHT_COLORS]))
         self.light_color.Bind(wx.EVT_CHOICE, self.on_light_color)
         if self.config["light_color"] in LIGHT_COLORS:
             self.light_color.SetSelection(list(LIGHT_COLORS).index(self.config["light_color"]))
         self.led_off_mic = self._check(page, sizer, "label.led_off_mic", self.on_led_off_mic)
+        self.sleep_on = self._check(page, sizer, "label.sleep_on", self.on_sleep_on)
+        self.sleep_minutes = self._labelled(page, sizer, "label.sleep_minutes",
+                                            lambda: wx.SpinCtrl(page, min=1, max=99, initial=10))
+        self.sleep_minutes.Bind(wx.EVT_SPINCTRL, self.on_sleep_minutes)
         self.headset_note = wx.StaticText(page, label="")
         sizer.Add(self.headset_note, 0, wx.ALL, 8)
 
