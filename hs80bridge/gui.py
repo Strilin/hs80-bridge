@@ -7,6 +7,7 @@ import logging.handlers
 import sys
 import threading
 import time
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 import wx
@@ -94,6 +95,8 @@ class Frame(wx.Frame):
         bar.Append(lang_menu, tr("menu.language"))
 
         help_menu = wx.Menu()
+        item = help_menu.Append(wx.ID_HELP, tr("menu.guide"))
+        self.Bind(wx.EVT_MENU, lambda e: self.show_help(), item)
         item = help_menu.Append(wx.ID_ABOUT, tr("menu.about"))
         self.Bind(wx.EVT_MENU, lambda e: wx.MessageBox(
             tr("about.text", version=__version__), tr("app_title"), parent=self), item)
@@ -676,6 +679,9 @@ class Frame(wx.Frame):
         self.speak(tr(key), interrupt=True)
         self.refresh_controls()
 
+    def show_help(self):
+        HelpDialog(self).ShowModal()
+
     def speak_short_status(self):
         if self.info.get("battery") is None:
             return
@@ -1083,6 +1089,35 @@ class Frame(wx.Frame):
         self.worker.shutdown(wait=False)
         self.ui_worker.shutdown(wait=False, cancel_futures=True)
         event.Skip()
+
+
+HELP_DIR = Path(__file__).resolve().parent / "help"
+
+
+class HelpDialog(wx.Dialog):
+    """The guide in a read-only text field: read it line by line with the arrow keys."""
+
+    def __init__(self, parent):
+        super().__init__(parent, title=tr("help.title"), size=(760, 560),
+                         style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+        path = HELP_DIR / f"{i18n.current()}.txt"
+        if not path.exists():
+            path = HELP_DIR / "en.txt"
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            text = tr("help.missing")
+        sizer = wx.BoxSizer(wx.VERTICAL)
+        label = wx.StaticText(self, label=tr("help.title"))
+        field = wx.TextCtrl(self, value=text, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_RICH2)
+        field.SetName(tr("help.title"))
+        close = wx.Button(self, wx.ID_CANCEL, tr("help.close"))
+        sizer.Add(label, 0, wx.LEFT | wx.RIGHT | wx.TOP, 8)
+        sizer.Add(field, 1, wx.EXPAND | wx.ALL, 8)
+        sizer.Add(close, 0, wx.ALIGN_RIGHT | wx.ALL, 8)
+        self.SetSizer(sizer)
+        field.SetInsertionPoint(0)
+        field.SetFocus()
 
 
 def read_receiver_mode():

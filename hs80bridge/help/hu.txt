@@ -1,0 +1,92 @@
+HS80 Bridge – használati útmutató
+
+A súgót a nyilakkal soronként olvashatod. Bezárás: Esc.
+
+== Mire való a program ==
+A HS80 Bridge a CORSAIR HS80 RGB Wireless fejhallgató képernyőolvasóval kezelhető vezérlője.
+A fejhallgató minden beállítását elérhetővé teszi, és bemondja, ami a fejhallgatón történik: a mikrofon némítását, az akkumulátor töltöttségét, a hangszín váltását.
+A program a gyártó iCUE nevű programjával együtt működik, de iCUE nélkül is használható.
+Nem hivatalos program: a CORSAIR nem támogatja, és nem áll kapcsolatban vele.
+
+== Az iCUE-val és nélküle ==
+iCUE nélkül is működik: a mikrofon némítása és bemondása, a mikrofon hangereje, a mikrofon monitorozása, az akkumulátor és a töltés bemondása, a fényerő, az automatikus kikapcsolás és a vevőegység üzemmódja.
+Csak az iCUE-val működik: a hangszínek (EQ) váltása és szerkesztése, a mikrofon erősítése (Mic Boost), a firmware-frissítés és a vevőegység párosítása.
+Ha az iCUE nincs telepítve, a program induláskor szól, és az Általános lapon megjelenik az „iCUE telepítése…” gomb.
+Ha az iCUE fut, a program az iCUE-n át állítja azokat a beállításokat, amelyeket az iCUE is kezel, hogy a kettő ne kerüljön ellentmondásba.
+
+== Lassú műveletek ==
+Néhány beállítást a program csak az iCUE ablakán keresztül tud elérni, mert az iCUE ezekhez más utat nem ad.
+Ilyenkor a program a háttérben megnyitja az iCUE megfelelő oldalát, és ott állítja be az értéket. Ez néhány másodpercig tart, és közben a háttérben kattanások hallatszhatnak.
+A fókuszt ez nem veszi el, és a képernyőolvasótól függetlenül működik.
+Ilyen beállítás: a Mic Boost, az iCUE angol hangjai, az iCUE indulása a Windowssal, a firmware-frissítés, a párosítás, és ha az iCUE fut, a fényerő és az automatikus kikapcsolás is.
+A hangszínek mentése is lassú: az iCUE-t ilyenkor a program leállítja és újraindítja, ez kb. 20 másodperc.
+
+== Indítás, tálca ==
+A program ablakát az Esc billentyű vagy az Alt+F4 nem zárja be, csak elrejti: a program a tálcán fut tovább, és közben is bemondja az eseményeket.
+Az ablak előhozása bárhonnan: Ctrl+Alt+Shift+H.
+Kilépés: Fájl menü, Kilépés.
+Ha a programot másodszor is elindítod, nem indul el újra, hanem a már futó ablaka jön elő.
+Az Általános lapon beállíthatod, hogy a program a Windowssal együtt induljon. Ilyenkor a tálcán indul, és bemondja, hogy elindult.
+
+== Billentyűk ==
+F1: ez a súgó.
+F2: az állapot bemondása (kapcsolat, akkumulátor, töltés, mikrofon).
+Ctrl+Tab és Ctrl+Shift+Tab: váltás a lapok között.
+Esc: az ablak elrejtése a tálcára.
+Ctrl+Alt+Shift+H: az ablak előhozása bárhonnan.
+
+== Általános lap ==
+Állapot: több soros, csak olvasható mező. Soronként: a kapcsolat módja, az akkumulátor, a töltés, a mikrofon, a firmware-verzió, és hogy fut-e az iCUE. Telepítés közben az első sor mutatja, hol tart a telepítés, és hány perce fut.
+Vevőegység üzemmódja: PlayStation vagy Multipoint. Váltáskor a vevőegység újraindul, ezért a fejhallgató néhány másodpercre leválik, majd visszajön; a program bemondja az új üzemmódot.
+Vevőegység párosítása…: akkor kell, ha a fejhallgató nem kapcsolódik a vevőegységhez, például új vevőegységnél. Az iCUE kábelen át párosít: a vevőegység legyen csatlakoztatva, és a fejhallgatót is csatlakoztasd a géphez USB-kábellel. A program megvárja a kábelt, elindítja a párosítást, és felolvassa, amit az iCUE kiír.
+Az iCUE angol hangjai és bemondásai: ha kikapcsolod, az iCUE nem beszél, és a mikrofon bemondását a program végzi, a program nyelvén.
+Indítás a Windowssal (a tálcán): a HS80 Bridge indulása a Windowssal.
+Az iCUE induljon a Windowssal: az iCUE saját beállítása. Ha kikapcsolod, a hangszínek és a Mic Boost csak akkor működnek, ha az iCUE-t kézzel elindítod.
+Firmware-frissítés…: megnézi, kínál-e az iCUE firmware-frissítést a fejhallgatóhoz vagy a vevőegységhez. Ha igen, felolvassa az iCUE kéréseit, és csak a te megerősítésed után indítja el. Frissítés közben 25 százalékonként bemondja, hol tart. Frissítés közben ne húzd ki a vevőegységet, és ne kapcsold ki a fejhallgatót.
+iCUE frissítésének keresése: megnézi, van-e újabb iCUE. Ha van, rákérdez, és feltelepíti; közben az iCUE leáll és újraindul.
+iCUE telepítése…: csak akkor látszik, ha az iCUE vagy a HS80 támogatása hiányzik. Telepítés előtt kapcsold be a fejhallgatót. A telepítés néhány percig tart, a végén újra kell indítani a gépet.
+
+== Hangszín lap ==
+Hangszín (EQ-előbeállítás): a lista az iCUE hangszíneit mutatja. A kiválasztott hangszín azonnal bekapcsol.
+A kiválasztott hangszín sávjai: csak olvasható mező, soronként egy sáv a frekvenciával és az erősítéssel decibelben.
+Saját hangszínek…: hangszínek szerkesztése, lásd lent.
+A hangszínekhez az iCUE-nak futnia kell.
+
+== Saját hangszínek ==
+A párbeszédablakban a lista mutatja a hangszíneket; a gyáriak neve után „(gyári)” áll.
+Új: új hangszín, minden sáv 0 decibelen.
+Másolat: a kijelölt hangszín másolata. Gyári hangszínt csak így lehet alapnak használni.
+Átnevezés és Törlés: csak saját hangszínre.
+A tíz csúszka a tíz sáv, 32 hertztől 16 kilohertzig, −12 és +12 decibel között. Gyári hangszínnél nem állíthatók.
+Mentés az iCUE-ba: a változtatások csak ekkor kerülnek az iCUE-ba. Ehhez a program leállítja és újraindítja az iCUE-t, ez kb. 20 másodperc; utána a kijelölt hangszín bekapcsol.
+Bezárás: ha van mentetlen változás, rákérdez.
+
+== Mikrofon lap ==
+Mikrofon némítva: a mikrofon némítása. A mikrofon felhajtása is némít, lehajtása bekapcsol; a jelölőnégyzet ezt követi.
+Mikrofon hangereje, százalék: a Windows mikrofonszintje.
+Mikrofon erősítése (Mic Boost), 0–10: az iCUE hangfeldolgozójának erősítése. Csak az iCUE-val működik.
+Mikrofon monitorozás: a saját hangod visszahallása a fejhallgatóban.
+Mikrofon monitorozás jelszintje, decibel: a visszahallás hangereje, 2 decibeles lépésekben.
+
+== Fejhallgató lap ==
+Fényerő, százalék: a fejhallgató fényeinek fényereje.
+Automatikus kikapcsolás: a fejhallgató kikapcsol, ha egy ideig nem használod.
+Kikapcsolás ennyi perc tétlenség után: csak bekapcsolt automatikus kikapcsolásnál állítható.
+Ha az iCUE fut, ezeket a program az iCUE-n át állítja, ezért lassabbak, és az iCUE néhány másodperc múlva írja be a fejhallgatóba.
+
+== A fejhallgató gombjai és bemondásai ==
+A mikrofon fel- és lehajtásakor a program bemondja: „Mikrofon némítva” vagy „Mikrofon be”.
+A hangerőtárcsa a Windows hangerejét állítja; ezt a Windows maga bemondja.
+A tárcsa rövid megnyomása az iCUE futása alatt a következő hangszínre vált; a program bemondja a nevét.
+iCUE nélkül a tárcsa rövid megnyomására a program bemondja az akkumulátort, a töltést és a mikrofon állapotát.
+Az akkumulátor töltöttségét a program tíz százalékonként bemondja, és szól, ha a töltés elindul vagy véget ér.
+Ha a vevőegység vagy a kábel eltűnik vagy visszajön, a program azt is bemondja.
+
+== Kábeles használat ==
+A fejhallgató USB-kábelen is működik, hanggal együtt. Kábelhez a vevőegységet ki kell húzni.
+Ha a fejhallgató kábelen ki van kapcsolva és tölt, a program kéri, hogy kapcsold be.
+
+== Ha valami nem működik ==
+A program naplója: %APPDATA%\HS80Bridge\hs80bridge.log. Hibajelentéshez ezt érdemes csatolni.
+Ha a program nem talál hangszínt, nézd meg, fut-e az iCUE (Állapot mező utolsó sora).
+Ha egy iCUE-n át állított beállítás nem változik, próbáld újra pár másodperc múlva: az iCUE indulás után még nem mindig kész.

@@ -148,5 +148,9 @@
   "setup.phase_detect": "Az iCUE telepítője az eszközöket keresi.",
   "setup.phase_install": "Az iCUE összetevőinek letöltése és telepítése.",
   "setup.phase_finishing": "Az iCUE telepítésének befejezése.",
-  "status.setup": "Telepítés folyamatban: {phase} Eltelt idő: {minutes} perc."
+  "status.setup": "Telepítés folyamatban: {phase} Eltelt idő: {minutes} perc.",
+  "menu.guide": "&Használati útmutató\tF1",
+  "help.title": "Használati útmutató",
+  "help.close": "Bezárás",
+  "help.missing": "A súgófájl nem található."
 }

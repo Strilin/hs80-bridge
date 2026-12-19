@@ -148,5 +148,9 @@
   "setup.phase_detect": "iCUE's installer is looking for devices.",
   "setup.phase_install": "Downloading and installing iCUE's components.",
   "setup.phase_finishing": "Finishing the iCUE installation.",
-  "status.setup": "Installing: {phase} Elapsed: {minutes} min."
+  "status.setup": "Installing: {phase} Elapsed: {minutes} min.",
+  "menu.guide": "&User guide\tF1",
+  "help.title": "User guide",
+  "help.close": "Close",
+  "help.missing": "The help file is missing."
 }

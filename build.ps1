@@ -5,6 +5,7 @@ $root = $PSScriptRoot
 $py = Join-Path $root ".venv\Scripts\python.exe"
 & $py -m PyInstaller --noconfirm --windowed --name HS80Bridge `
     --add-data "$root\hs80bridge\locales;hs80bridge\locales" `
+    --add-data "$root\hs80bridge\help;hs80bridge\help" `
     --collect-all accessible_output2 --collect-all uiautomation `
     --collect-submodules comtypes --hidden-import win32com.client `
     --exclude-module numpy --exclude-module PIL `

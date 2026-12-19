@@ -1,0 +1,92 @@
+HS80 Bridge – user guide
+
+Read this guide line by line with the arrow keys. Close: Esc.
+
+== What the program is for ==
+HS80 Bridge is a screen reader friendly controller for the CORSAIR HS80 RGB Wireless headset.
+It makes every setting of the headset reachable, and speaks what happens on the headset: microphone mute, battery level, sound preset changes.
+It works together with the maker's program, iCUE, but can also be used without it.
+This is not an official program: CORSAIR does not support it and is not affiliated with it.
+
+== With and without iCUE ==
+Without iCUE: microphone mute and its announcement, microphone volume, microphone monitoring, battery and charging announcements, brightness, automatic power off and the receiver mode.
+Only with iCUE: sound presets (EQ) and editing them, Mic Boost, firmware updates and pairing the receiver.
+If iCUE is not installed, the program says so at start, and the General tab shows an "Install iCUE…" button.
+While iCUE runs, the settings iCUE also manages are changed through iCUE, so that the two do not contradict each other.
+
+== Slow operations ==
+Some settings can only be reached through iCUE's window, because iCUE offers no other way.
+The program then opens the right iCUE page in the background and changes the value there. This takes a few seconds, and you may hear clicks in the background.
+It does not take the focus, and it works whether a screen reader runs or not.
+These are: Mic Boost, iCUE's English sounds, starting iCUE with Windows, firmware updates, pairing, and while iCUE runs also brightness and automatic power off.
+Saving sound presets is slow too: the program stops and restarts iCUE, about 20 seconds.
+
+== Starting, tray ==
+Esc or Alt+F4 does not close the window, only hides it: the program keeps running in the notification area and keeps announcing.
+Bring the window back from anywhere: Ctrl+Alt+Shift+H.
+Exit: File menu, Exit.
+Starting the program a second time brings the running one forward instead.
+On the General tab you can let the program start with Windows; it then starts in the tray and says that it has started.
+
+== Keys ==
+F1: this guide.
+F2: speak the status (connection, battery, charging, microphone).
+Ctrl+Tab and Ctrl+Shift+Tab: switch tabs.
+Esc: hide the window to the tray.
+Ctrl+Alt+Shift+H: bring the window back from anywhere.
+
+== General tab ==
+Status: read-only, several lines: connection, battery, charging, microphone, firmware version, and whether iCUE runs. During an installation the first line shows how far it is and for how many minutes it has been running.
+Receiver mode: PlayStation or Multipoint. The receiver restarts after a change, so the headset drops for a few seconds and comes back; the program announces the new mode.
+Pair the receiver…: needed when the headset does not connect to the receiver, for example with a new receiver. iCUE pairs over the cable: keep the receiver plugged in and also connect the headset with a USB cable. The program waits for the cable, starts the pairing and reads out what iCUE shows.
+iCUE's English sounds and voice prompts: when off, iCUE stays silent and the program announces the microphone in its own language.
+Start with Windows (in the notification area): HS80 Bridge starts with Windows.
+Start iCUE with Windows: iCUE's own setting. When off, sound presets and Mic Boost work only after you start iCUE yourself.
+Firmware update…: checks whether iCUE offers a firmware update for the headset or the receiver. If so, it reads out iCUE's requests and starts only after you confirm. It announces the progress every 25 percent. Do not unplug the receiver or switch the headset off meanwhile.
+Check for iCUE updates: checks for a newer iCUE; if there is one, asks and installs it; iCUE stops and starts again meanwhile.
+Install iCUE…: shown only when iCUE or its HS80 support is missing. Switch the headset on first. It takes a few minutes; afterwards the computer has to be restarted.
+
+== Sound tab ==
+Sound (EQ preset): iCUE's presets. The chosen one is switched on at once.
+Bands of the selected preset: read-only, one band per line with its frequency and gain in decibels.
+Own sound presets…: editing presets, see below.
+Sound presets need iCUE running.
+
+== Own presets ==
+The list shows the presets; built-in ones are marked "(built in)".
+New: a new preset, every band at 0 dB.
+Copy: a copy of the selected preset. This is the only way to start from a built-in one.
+Rename and Delete: own presets only.
+The ten sliders are the ten bands from 32 Hz to 16 kHz, −12 to +12 dB. Not adjustable for built-in presets.
+Save to iCUE: only now do the changes reach iCUE. The program stops and restarts iCUE, about 20 seconds; then the selected preset is switched on.
+Close: asks if there are unsaved changes.
+
+== Microphone tab ==
+Microphone muted: raising the boom mutes, lowering it unmutes; the check box follows.
+Microphone volume, percent: the Windows microphone level.
+Microphone boost (Mic Boost), 0–10: the gain of iCUE's audio processing. iCUE only.
+Microphone monitoring: hearing your own voice in the headset.
+Microphone monitoring level, decibels: its volume, in 2 dB steps.
+
+== Headset tab ==
+Brightness, percent: the brightness of the headset's lights.
+Automatic power off: the headset switches off when unused for a while.
+Power off after this many idle minutes: only with automatic power off on.
+While iCUE runs these go through iCUE, so they are slower, and iCUE writes them to the headset a few seconds later.
+
+== Headset buttons and announcements ==
+Raising and lowering the microphone is announced: "Microphone muted" or "Microphone on".
+The volume dial sets the Windows volume; Windows announces it itself.
+A short press of the dial while iCUE runs switches to the next sound preset; the program speaks its name.
+Without iCUE a short press speaks the battery, charging and microphone state.
+The battery is announced every ten percent, and the start and end of charging too.
+The program also says when the receiver or the cable disappears or comes back.
+
+== Using the cable ==
+The headset also works over a USB cable, with sound. Unplug the receiver for that.
+If the headset is switched off and charging on the cable, the program asks you to switch it on.
+
+== If something does not work ==
+The program's log: %APPDATA%\HS80Bridge\hs80bridge.log. Attach it to a bug report.
+If no sound presets show up, check whether iCUE runs (last line of the Status field).
+If a setting changed through iCUE does not change, try again a few seconds later: iCUE is not always ready right after it starts.
