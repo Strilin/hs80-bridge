@@ -65,10 +65,10 @@
   "say.icue_change_failed": "Changing the setting in iCUE failed.",
   "firmware.none": "iCUE offers no firmware update right now.",
   "firmware.error": "Could not reach iCUE's window, so the update cannot be checked.",
-  "firmware.ask": "iCUE offers a firmware update:\n{text}\n\nThe update takes a few minutes. Meanwhile do not unplug the receiver or the cable, and do not switch the headset off. The program speaks what iCUE shows.\n\nStart the update?",
-  "say.firmware_started": "iCUE opened its update window. For five minutes the program reads out what it shows.",
-  "say.firmware_done": "The firmware update has finished.",
-  "say.firmware_unknown": "The update window stays open in iCUE. Whether it worked shows in the firmware version in the Status field.",
+  "firmware.ask": "iCUE offers a firmware update:\n{text}\n\niCUE asks before updating:\n1. Quit other programs that control your PC hardware. (HS80 Bridge lets go of the device during the update by itself.)\n2. Connect the receiver directly to the computer, not through a USB hub or dock.\n3. Do not unplug the device or switch the headset off during the update.\n\nThe update takes about half a minute; the program tells you how far it is.\n\nStart the update?",
+  "say.firmware_started": "The firmware update has started. Do not unplug the device.",
+  "say.firmware_done": "The firmware update worked. New version: {version}.",
+  "say.firmware_unknown": "iCUE finished the update, but the new version could not be read. Switch the headset off and on, and check the Status field.",
 
   "label.presets": "Own sound presets…",
   "presets.title": "Edit sound presets",
@@ -102,5 +102,7 @@
   "tray.open": "Open HS80 Bridge",
   "say.in_tray": "HS80 Bridge keeps running in the notification area. Bring it back with Ctrl+Alt+Shift+H.",
   "say.started_in_tray": "HS80 Bridge started.",
-  "control.not_connected": "The headset is not connected."
+  "control.not_connected": "The headset is not connected.",
+  "say.firmware_progress": "Updating: {percent} percent.",
+  "say.firmware_failed": "The firmware update did not finish. Check iCUE, or try again."
 }

@@ -265,27 +265,50 @@ def firmware_offer():
         return _firmware_offer(win)
 
 
-def update_firmware(report, timeout=300):
-    """Press iCUE's "Update Now", then leave iCUE's window open: iCUE asks further questions in
-    its own dialog. New texts in the window are passed to report(text) for a while. Whether the
-    update succeeded is decided by the caller from the device's firmware version.
+def update_firmware(progress, timeout=600):
+    """Measured on iCUE 5.54 (receiver 5.7.115 -> 5.9.130, about 20 seconds):
+    "Update Now" -> a panel with three instructions (shown only as pictures of text) and
+    "Got It!" / "Cancel" -> "Got It!" -> an "Updating..." button and a progress bar 0..1 ->
+    the device disappears for a moment and comes back -> the "Updating..." button is gone.
+    progress(percent) is called as the bar moves. Returns True when iCUE no longer shows the
+    update running; whether it worked is decided by the caller from the firmware version.
     Only ever called after the user asked for it."""
     with Session(keep_open=True) as win:
-        button = win.ButtonControl(searchDepth=6, Name="Update Now")
+        button = win.ButtonControl(searchDepth=12, Name="Update Now")
         if not button.Exists(3):
             raise UiError("no firmware update offered")
-        seen = set(_texts(win))  # only what appears after the press is reported
         log.warning("firmware update started by the user")
         button.GetInvokePattern().Invoke()
+        confirm = win.ButtonControl(searchDepth=12, Name="Got It!")
+        if not confirm.Exists(15):
+            raise UiError("iCUE's update confirmation did not appear")
+        time.sleep(1)
+        confirm.GetInvokePattern().Invoke()
         end = time.time() + timeout
+        started = gone = 0
+        last = -1
         while time.time() < end:
             time.sleep(2)
-            for text in _texts(win, values_only=True):
-                if text not in seen:
-                    seen.add(text)
-                    log.info("firmware screen: %s", text)
-                    report(text)
-        return None
+            updating = win.ButtonControl(searchDepth=12, Name="Updating...").Exists(0)
+            if updating:
+                started, gone = started + 1, 0
+                for c in _walk(win):
+                    if c.ControlTypeName == "ProgressBarControl" and _visible(c):
+                        try:
+                            value = c.GetRangeValuePattern().Value
+                        except Exception:
+                            continue
+                        if value <= 1.0:
+                            percent = int(value * 100) // 25 * 25
+                            if percent != last:
+                                last = percent
+                                progress(percent)
+                            break
+            elif started:
+                gone += 1
+                if gone >= 3:  # gone for a few seconds: finished
+                    return True
+        return False
 
 
 def _texts(win, values_only=False):

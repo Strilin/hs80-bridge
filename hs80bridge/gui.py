@@ -1,6 +1,8 @@
 """The window: native controls only, so screen readers need no help with it."""
 
+import dataclasses
 import logging
+import re
 import logging.handlers
 import sys
 import threading
@@ -37,6 +39,7 @@ class Frame(wx.Frame):
         self.mic_boost_timer = None
         self.debounce_timers = {}
         self.icue_restarting = False  # we stop and start iCUE ourselves
+        self.firmware_updating = False  # hands off the device meanwhile
         self.headset = None
         self.connecting = False
         self.link_state = "unknown"  # what we last announced: None / "off" / Link
@@ -183,6 +186,8 @@ class Frame(wx.Frame):
         if running != self.icue_running:
             self.icue_running = running
             self.on_icue_changed()
+        if self.firmware_updating:
+            return
         if isinstance(link, bragi.Link):
             if not self.headset and not self.connecting:
                 self.connect(link)
@@ -740,19 +745,34 @@ class Frame(wx.Frame):
             return
         self.firmware_button.Disable()
         self.speak(tr("say.firmware_started"), interrupt=True)
+        # iCUE asks to quit other programs that talk to the hardware: that includes us
+        self.firmware_updating = True
+        self.disconnect()
+        wanted = re.search(r"\d+(?:\.\d+)+", offer)
+        wanted = wanted.group(0) if wanted else None
 
         def work():
             try:
-                ok = icue_ui.update_firmware(lambda text: wx.CallAfter(self.speak, text))
+                finished = icue_ui.update_firmware(
+                    lambda percent: wx.CallAfter(self.speak, tr("say.firmware_progress", percent=percent)))
             except Exception:
                 log.exception("firmware update")
-                ok = False
-            wx.CallAfter(self.firmware_done, ok)
+                finished = False
+            time.sleep(5)  # the device comes back after the update
+            versions = firmware_versions()
+            log.info("firmware after update: %s (wanted %s)", versions, wanted)
+            wx.CallAfter(self.firmware_done, finished, wanted, versions)
 
         self.ui_worker.submit(work)
 
-    def firmware_done(self, ok):
-        self.speak(tr("say.firmware_done" if ok else "say.firmware_unknown"), interrupt=True)
+    def firmware_done(self, finished, wanted, versions):
+        self.firmware_updating = False
+        if wanted and wanted in versions.values():
+            self.speak(tr("say.firmware_done", version=wanted), interrupt=True)
+        elif finished:
+            self.speak(tr("say.firmware_unknown"), interrupt=True)
+        else:
+            self.speak(tr("say.firmware_failed"), interrupt=True)
         self.firmware_button.Enable(self.icue_running)
         self.load_icue_settings()
 
@@ -803,6 +823,29 @@ class Frame(wx.Frame):
         self.worker.shutdown(wait=False)
         self.ui_worker.shutdown(wait=False, cancel_futures=True)
         event.Skip()
+
+
+def firmware_versions():
+    """Firmware of the receiver and of the headset, as far as they answer: {"receiver": .., "headset": ..}."""
+    versions = {}
+    link = bragi.find_link()
+    if not isinstance(link, bragi.Link):
+        return versions
+    targets = [("headset", link)]
+    if link is bragi.RECEIVER:
+        targets.append(("receiver", dataclasses.replace(link, index=0x08, marker=0x00)))
+    for name, target in targets:
+        device = bragi.Headset(target, lambda kind, value: None)
+        try:
+            if device.open():
+                version = device.firmware()
+                if version:
+                    versions[name] = version
+        except Exception:
+            log.exception("firmware version of %s", name)
+        finally:
+            device.close()
+    return versions
 
 
 def setup_logging():

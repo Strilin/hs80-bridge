@@ -65,10 +65,10 @@
   "say.icue_change_failed": "Az iCUE-ban a beállítás nem sikerült.",
   "firmware.none": "Az iCUE most nem kínál firmware-frissítést.",
   "firmware.error": "Az iCUE ablakát nem sikerült elérni, a frissítést nem lehet ellenőrizni.",
-  "firmware.ask": "Az iCUE firmware-frissítést kínál:\n{text}\n\nA frissítés néhány percig tart. Közben ne húzd ki a vevőt és a kábelt, és ne kapcsold ki a fejhallgatót. A program bemondja, amit az iCUE kiír.\n\nElindítod a frissítést?",
-  "say.firmware_started": "Az iCUE megnyitotta a frissítés ablakát. A program öt percig felolvassa, amit kiír.",
-  "say.firmware_done": "A firmware-frissítés befejeződött.",
-  "say.firmware_unknown": "A frissítés ablaka nyitva maradt az iCUE-ban. Hogy sikerült-e, a firmware-verzióból látszik az Állapot mezőben.",
+  "firmware.ask": "Az iCUE firmware-frissítést kínál:\n{text}\n\nAz iCUE kérései a frissítés előtt:\n1. Zárj be minden más programot, amely a gép hardverét vezérli. (A HS80 Bridge a frissítés idejére magától elengedi az eszközt.)\n2. A vevő közvetlenül a géphez csatlakozzon, ne USB-elosztón át.\n3. Frissítés közben ne húzd ki az eszközt, és ne kapcsold ki a fejhallgatót.\n\nA frissítés kb. fél percig tart, a program bemondja, hol tart.\n\nElindítod a frissítést?",
+  "say.firmware_started": "A firmware-frissítés elindult. Ne húzd ki az eszközt.",
+  "say.firmware_done": "A firmware-frissítés sikerült. Új verzió: {version}.",
+  "say.firmware_unknown": "Az iCUE befejezte a frissítést, de az új verziót nem sikerült kiolvasni. Kapcsold ki és be a fejhallgatót, és nézd meg az Állapot mezőben.",
 
   "label.presets": "Saját hangszínek…",
   "presets.title": "Hangszínek szerkesztése",
@@ -102,5 +102,7 @@
   "tray.open": "HS80 Bridge megnyitása",
   "say.in_tray": "A HS80 Bridge a tálcán fut tovább. Előhozás: Ctrl+Alt+Shift+H.",
   "say.started_in_tray": "HS80 Bridge elindult.",
-  "control.not_connected": "A fejhallgató nincs csatlakoztatva."
+  "control.not_connected": "A fejhallgató nincs csatlakoztatva.",
+  "say.firmware_progress": "Frissítés: {percent} százalék.",
+  "say.firmware_failed": "A firmware-frissítés nem fejeződött be. Nézd meg az iCUE-ban, vagy próbáld újra."
 }
