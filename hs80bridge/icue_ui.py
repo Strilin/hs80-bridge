@@ -11,6 +11,7 @@ button is pressed only by update_firmware(), which the user starts explicitly.
 """
 
 import ctypes
+import ctypes.wintypes
 import logging
 import os
 import subprocess
@@ -158,6 +159,98 @@ def open_device_settings(win):
     if not found:
         raise UiError("device settings page not recognised")
     return found
+
+
+RECEIVER_MODES = ("PlayStation", "Multipoint")  # iCUE's radio buttons on the receiver's page
+WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, MK_LBUTTON = 0x200, 0x201, 0x202, 1
+
+
+def _click(win, ctrl, wait=2.0):
+    """A click posted to iCUE's window: the real mouse, the focus and the screen reader are not
+    involved. Needed where iCUE ignores UI Automation (the receiver's mode buttons)."""
+    hwnd = win.NativeWindowHandle
+    r = ctrl.BoundingRectangle
+    point = ctypes.wintypes.POINT((r.left + r.right) // 2, (r.top + r.bottom) // 2)
+    user32.ScreenToClient(hwnd, ctypes.byref(point))
+    lparam = (point.y << 16) | (point.x & 0xFFFF)
+    for message, wparam in ((WM_MOUSEMOVE, 0), (WM_LBUTTONDOWN, MK_LBUTTON), (WM_LBUTTONUP, 0)):
+        user32.PostMessageW(hwnd, message, wparam, lparam)
+        time.sleep(0.05)
+    time.sleep(wait)
+
+
+def _receiver_radios(win):
+    return {c.Name: c for c in _walk(win)
+            if c.ControlTypeName == "RadioButtonControl" and c.Name in RECEIVER_MODES and _visible(c)}
+
+
+def open_receiver_page(win):
+    """The receiver's page (mode and pairing). In PlayStation mode iCUE shows two cards
+    (headset, receiver), in Multipoint mode only the receiver's; the page is told by its radios."""
+    for attempt in range(10):
+        radios = _receiver_radios(win)
+        if radios:
+            return radios
+        home = win.ButtonControl(searchDepth=3, Name="Home")
+        if home.Exists(1):
+            _invoke(home, 1.5)
+        cards = [c for c in _walk(win) if c.ControlTypeName == "ButtonControl"
+                 and (c.AutomationId or "").rsplit(".", 1)[-1].startswith("Device_QMLTYPE_")]
+        for card in reversed(cards):  # the receiver is the last card
+            _invoke(card, 2.5)
+            radios = _receiver_radios(win)
+            if radios:
+                return radios
+            if home.Exists(1):
+                _invoke(home, 1.5)
+        time.sleep(2)  # the receiver may be reconnecting
+    raise UiError("receiver page not found")
+
+
+def receiver_mode():
+    with Session() as win:
+        radios = open_receiver_page(win)
+        for name, ctrl in radios.items():
+            if ctrl.GetSelectionItemPattern().IsSelected:
+                return name
+    return None
+
+
+def set_receiver_mode(mode: str):
+    """The receiver restarts after the change (it vanishes from Windows for a second or two)."""
+    with Session() as win:
+        radios = open_receiver_page(win)
+        if not radios[mode].GetSelectionItemPattern().IsSelected:
+            log.info("receiver mode -> %s", mode)
+            _click(win, radios[mode], 6)
+            radios = open_receiver_page(win)
+        return next((n for n, c in radios.items() if c.GetSelectionItemPattern().IsSelected), None)
+
+
+def pair_receiver(report, timeout=90):
+    """Press "Pair" next to "USB Wireless Receiver Pairing"; texts iCUE then shows go to report()."""
+    with Session(keep_open=True) as win:
+        open_receiver_page(win)
+        label = next((c for c in _walk(win) if c.ControlTypeName == "TextControl"
+                      and c.Name == "USB Wireless Receiver Pairing"), None)
+        if label is None:
+            raise UiError("pairing row not found")
+        top = label.BoundingRectangle.top
+        buttons = [c for c in _walk(win) if c.ControlTypeName == "ButtonControl" and c.Name == "Pair"
+                   and abs(c.BoundingRectangle.top - top) < 20 and _visible(c)]
+        if not buttons:
+            raise UiError("pair button not found")
+        seen = set(_texts(win))
+        log.warning("receiver pairing started by the user")
+        _click(win, buttons[0], 1)
+        end = time.time() + timeout
+        while time.time() < end:
+            for text in _texts(win):
+                if text not in seen:
+                    seen.add(text)
+                    log.info("pairing screen: %s", text)
+                    report(text)
+            time.sleep(1.5)
 
 
 BRIGHTNESS_MAX = 182  # iCUE's brightness slider runs 0..182

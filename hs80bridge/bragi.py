@@ -41,6 +41,10 @@ PROP_BATTERY = 0x0F  # tenths of a percent
 PROP_BATTERY_STATUS = 0x10  # 1 charging, 2 not charging
 PROP_FIRMWARE = 0x13
 PROP_MIC_SWITCH = 0xA6  # 1 boom raised (muted), 0 lowered
+# Receiver (index 08, marker 00): iCUE's "Mode" = ConsoleHostOperatingSystem; writing it makes the
+# receiver restart in the new mode (measured 2026-12-19, iCUE follows it)
+PROP_RECEIVER_MODE = 0x78
+RECEIVER_PLAYSTATION, RECEIVER_MULTIPOINT = 4, 0
 
 MODE_HARDWARE, MODE_SOFTWARE = 1, 2
 BATTERY_CHARGING = 1
@@ -58,6 +62,7 @@ class Link:
 
 RECEIVER = Link("receiver", PID_RECEIVER, 0x09, 0x01, 0x0E)
 CABLE = Link("cable", PID_CABLE, 0x08, 0x00, 0x11)
+RECEIVER_UNIT = Link("receiver", PID_RECEIVER, 0x08, 0x00, 0x0E)  # the receiver itself
 
 
 def find_link():

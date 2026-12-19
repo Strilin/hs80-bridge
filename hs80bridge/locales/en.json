@@ -119,5 +119,17 @@
   "setup.package_failed": "Installing the HS80 support failed.",
   "say.setup_done": "Installation finished.",
   "say.setup_restart": "Installation finished. Restart the computer.",
-  "setup.restart": "Installation finished. Corsair's audio driver works only after a restart: restart the computer when convenient."
+  "setup.restart": "Installation finished. Corsair's audio driver works only after a restart: restart the computer when convenient.",
+
+  "label.receiver_mode": "Receiver mode",
+  "receiver.playstation": "PlayStation",
+  "receiver.multipoint": "Multipoint",
+  "label.pair": "Pair the receiver…",
+  "say.rx_switching": "The receiver is switching. The connection drops for a few seconds.",
+  "say.rx_mode_done": "Receiver mode: {mode}.",
+  "say.rx_mode_failed": "The receiver mode could not be changed.",
+  "pair.ask": "Pairing is needed when the headset does not connect to the receiver (for example with a new receiver).\n\nThe program presses iCUE's pair button and reads out what iCUE asks for. The headset is silent while pairing.\n\nStart?",
+  "say.pair_started": "Pairing starts. Listen to what iCUE asks.",
+  "say.pair_ended": "Stopped following the pairing. The Status field shows whether the headset is connected.",
+  "say.pair_failed": "Pairing could not be started."
 }

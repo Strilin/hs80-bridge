@@ -40,6 +40,8 @@ class Frame(wx.Frame):
         self.debounce_timers = {}
         self.icue_restarting = False  # we stop and start iCUE ourselves
         self.firmware_updating = False  # hands off the device meanwhile
+        self.rx_switching = False  # the receiver restarts after a mode change
+        self.pairing = False
         self.headset = None
         self.connecting = False
         self.link_state = "unknown"  # what we last announced: None / "off" / Link
@@ -134,6 +136,10 @@ class Frame(wx.Frame):
         page, sizer = self._page("tab.general")
         self.status = self._labelled(page, sizer, "label.status", lambda: wx.TextCtrl(
             page, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_DONTWRAP, size=(-1, 160)))
+        self.rx_mode = self._labelled(page, sizer, "label.receiver_mode", lambda: wx.Choice(
+            page, choices=[tr("receiver.playstation"), tr("receiver.multipoint")]))
+        self.rx_mode.Bind(wx.EVT_CHOICE, self.on_rx_mode)
+        self.pair_button = self._button(page, sizer, "label.pair", self.on_pair)
         self.voice_prompts = self._check(page, sizer, "label.voice_prompts", self.on_voice_prompts)
         self.autostart = self._check(page, sizer, "label.autostart", self.on_autostart)
         self.autostart.SetValue(autostart.is_enabled())
@@ -220,23 +226,38 @@ class Frame(wx.Frame):
             if ok and not icue.is_running():
                 headset.take_software_mode()
             info = self._read_info(headset, deliver=False) if ok else {}
+            if ok and link is bragi.RECEIVER:
+                info["rx_mode"] = read_receiver_mode()
             wx.CallAfter(self.on_connected, headset if ok else None, info)
 
         self.worker.submit(work)
 
     def _read_info(self, headset, deliver=True):
-        info = {"battery": headset.get(bragi.PROP_BATTERY)}
+        info = {"battery": self._read_checked(headset, bragi.PROP_BATTERY, 0, 1000)}
         if info["battery"] is not None:
             info.update(
                 charging=headset.get(bragi.PROP_BATTERY_STATUS) == bragi.BATTERY_CHARGING,
                 mic_up=headset.get(bragi.PROP_MIC_SWITCH) == 1,
-                brightness=headset.get(bragi.PROP_BRIGHTNESS),
+                brightness=self._read_checked(headset, bragi.PROP_BRIGHTNESS, 0, 1000),
                 sleep_on=headset.get(bragi.PROP_SLEEP_ENABLED),
                 sleep_ms=headset.get(bragi.PROP_SLEEP_TIMEOUT, size=4),
                 firmware=headset.firmware())
         if deliver:
             wx.CallAfter(self.on_info, headset, info)
         return info
+
+    @staticmethod
+    def _read_checked(headset, prop, low, high, tries=4):
+        """Replies do not name the property they answer. When iCUE asks something else at the same
+        moment (e.g. right after the receiver reconnects) its answer can come back to us: one such
+        time the battery read 6940 = 0x1B1C, Corsair's vendor id. So impossible values are read again."""
+        for attempt in range(tries):
+            value = headset.get(prop)
+            if value is None or low <= value <= high:
+                return value
+            log.warning("property %02X: impossible value %s, reading again", prop, value)
+            time.sleep(0.5)
+        return None
 
     def on_connected(self, headset, info):
         self.connecting = False
@@ -245,6 +266,14 @@ class Frame(wx.Frame):
         self.headset = headset
         self.link_state = headset.link
         self.audio.refresh()
+        if self.rx_switching:
+            self.rx_switching = False
+            mode = info.get("rx_mode")
+            self.speak(tr("say.rx_mode_done", mode=self.rx_mode_name(mode)) if mode is not None
+                       else tr("say.connected_receiver"), interrupt=True)
+            self.info.update({k: v for k, v in info.items() if v is not None})
+            self.refresh_controls()
+            return
         self.speak(tr("say.connected_receiver" if headset.link is bragi.RECEIVER else "say.connected_cable"))
         self.on_info(headset, info)
         if self.icue_running:
@@ -296,7 +325,8 @@ class Frame(wx.Frame):
     # --- events from the headset ---------------------------------------------------------------
     def on_headset_event(self, kind, value):
         if kind == "lost":
-            self.disconnect(speak=True)
+            if self.headset is not None:  # both reader threads report it
+                self.disconnect(speak=not self.rx_switching)
         elif kind == "property":
             self.on_property(*value)
         elif kind == "volume":
@@ -573,6 +603,64 @@ class Frame(wx.Frame):
         if self.status.GetValue() != text:
             self.status.SetValue(text)
 
+    # --- the receiver ---------------------------------------------------------------------------
+    @staticmethod
+    def rx_mode_name(mode):
+        return tr("receiver.playstation" if mode == bragi.RECEIVER_PLAYSTATION else "receiver.multipoint")
+
+    def on_rx_mode(self, _event):
+        mode = bragi.RECEIVER_PLAYSTATION if self.rx_mode.GetSelection() == 0 else bragi.RECEIVER_MULTIPOINT
+        if mode == self.info.get("rx_mode") or self.rx_switching:
+            return
+        self.rx_switching = True
+        self.speak(tr("say.rx_switching"), interrupt=True)
+
+        def work():
+            ok = set_receiver_mode(mode)
+            wx.CallAfter(self.after_rx_mode, ok)
+
+        self.worker.submit(work)
+
+    def after_rx_mode(self, ok):
+        if not ok:
+            self.rx_switching = False
+            self.speak(tr("say.rx_mode_failed"), interrupt=True)
+            self.refresh_controls()
+            return
+
+        def give_up():  # the receiver did not come back in time
+            if self.rx_switching:
+                self.rx_switching = False
+                self.refresh_controls()
+
+        wx.CallLater(20000, give_up)
+
+    def on_pair(self, _event):
+        if self.pairing or not self.icue_running:
+            return
+        if wx.MessageBox(tr("pair.ask"), tr("app_title"), wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION,
+                         self) != wx.YES:
+            return
+        self.pairing = True
+        self.refresh_controls()
+        self.speak(tr("say.pair_started"), interrupt=True)
+
+        def work():
+            try:
+                icue_ui.pair_receiver(lambda text: wx.CallAfter(self.speak, text))
+                result = True
+            except Exception:
+                log.exception("pairing")
+                result = False
+            wx.CallAfter(self.after_pair, result)
+
+        self.ui_worker.submit(work)
+
+    def after_pair(self, ok):
+        self.pairing = False
+        self.speak(tr("say.pair_ended" if ok else "say.pair_failed"), interrupt=True)
+        self.refresh_controls()
+
     def speak_short_status(self):
         if self.info.get("battery") is None:
             return
@@ -695,6 +783,13 @@ class Frame(wx.Frame):
         self.eq.Enable(bool(names) and self.icue_running)
         if not names:
             self.eq_text.SetValue(tr("eq.no_icue") if not self.icue_running else "")
+        on_receiver = self.headset is not None and self.headset.link is bragi.RECEIVER
+        self.rx_mode.Enable(on_receiver and not self.rx_switching)
+        mode = self.info.get("rx_mode")
+        if mode in (bragi.RECEIVER_PLAYSTATION, bragi.RECEIVER_MULTIPOINT) \
+                and wx.Window.FindFocus() is not self.rx_mode:
+            self.rx_mode.SetSelection(0 if mode == bragi.RECEIVER_PLAYSTATION else 1)
+        self.pair_button.Enable(self.icue_running and not self.pairing)
         from_icue = self.icue_running and self.icue_settings is not None
         self.mic_boost.Enable(from_icue)
         self.voice_prompts.Enable(from_icue)
@@ -890,6 +985,30 @@ class Frame(wx.Frame):
         self.worker.shutdown(wait=False)
         self.ui_worker.shutdown(wait=False, cancel_futures=True)
         event.Skip()
+
+
+def read_receiver_mode():
+    device = bragi.Headset(bragi.RECEIVER_UNIT, lambda kind, value: None)
+    try:
+        return device.get(bragi.PROP_RECEIVER_MODE) if device.open() else None
+    except Exception:
+        log.exception("receiver mode")
+        return None
+    finally:
+        device.close()
+
+
+def set_receiver_mode(mode) -> bool:
+    device = bragi.Headset(bragi.RECEIVER_UNIT, lambda kind, value: None)
+    try:
+        ok = device.open() and device.set(bragi.PROP_RECEIVER_MODE, mode)
+        log.info("receiver mode -> %s: %s", mode, ok)
+        return bool(ok)
+    except Exception:
+        log.exception("receiver mode")
+        return False
+    finally:
+        device.close()
 
 
 def firmware_versions():
