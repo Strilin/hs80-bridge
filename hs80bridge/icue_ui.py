@@ -138,11 +138,19 @@ def open_device_settings(win):
     if not home.Exists(2):
         raise UiError("Home button not found")
     _invoke(home)
-    cards = [c for c in _walk(win) if c.ControlTypeName == "ButtonControl"
-             and (c.AutomationId or "").rsplit(".", 1)[-1].startswith("Device_QMLTYPE_")]
-    if not cards:
-        raise UiError("no device in iCUE")
-    _invoke(cards[0], 4)
+    # The headset's card is normally first; right after the receiver restarts (e.g. a mode change)
+    # iCUE shows only the receiver's card for a few seconds, so the receiver's page is skipped.
+    for attempt in range(8):
+        cards = [c for c in _walk(win) if c.ControlTypeName == "ButtonControl"
+                 and (c.AutomationId or "").rsplit(".", 1)[-1].startswith("Device_QMLTYPE_")]
+        if cards:
+            _invoke(cards[0], 4)
+            if not _receiver_radios(win):
+                break
+            _invoke(home, 1.5)
+        time.sleep(2)
+    else:
+        raise UiError("the headset is not in iCUE")
     # the gear: the first small round button below the device list on the device page
     origin = win.GetChildren()[0].BoundingRectangle
     gears = []
