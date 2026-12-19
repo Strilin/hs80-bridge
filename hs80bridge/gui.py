@@ -618,6 +618,8 @@ class Frame(wx.Frame):
     def on_light_color(self, _event):
         self.config["light_color"] = list(LIGHT_COLORS)[self.light_color.GetSelection()]
         settings.save(self.config)
+        if self.icue_running:
+            self.speak(tr("say.light_color_later"))
         self.apply_lights()
 
     def on_led_off_mic(self, _event):
@@ -933,7 +935,8 @@ class Frame(wx.Frame):
         if values[2] is not None and focus is not self.sleep_minutes:
             self.sleep_minutes.SetValue(values[2])
         self.sleep_minutes.Enable(usable and self.sleep_on.GetValue())
-        self.light_color.Enable(connected and not self.icue_running)
+        # not disabled under iCUE: a disabled control is skipped by Tab, the user would not find it
+        self.light_color.Enable(connected)
         self.led_off_mic.Enable(via_icue or (connected and not self.icue_running))
         if via_icue and self.icue_settings.get("led_off_mic") is not None:
             self.led_off_mic.SetValue(self.icue_settings["led_off_mic"])

@@ -163,5 +163,6 @@
   "color.orange": "Orange",
   "color.purple": "Purple",
   "color.cyan": "Cyan",
-  "color.off": "Off"
+  "color.off": "Off",
+  "say.light_color_later": "Saved. It takes effect when iCUE is not running; until then iCUE manages the lights."
 }

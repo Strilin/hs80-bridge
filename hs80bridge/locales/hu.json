@@ -163,5 +163,6 @@
   "color.orange": "Narancs",
   "color.purple": "Lila",
   "color.cyan": "Türkiz",
-  "color.off": "Kikapcsolva"
+  "color.off": "Kikapcsolva",
+  "say.light_color_later": "Elmentve. Akkor lép életbe, amikor az iCUE nem fut; addig a fényeket az iCUE kezeli."
 }
