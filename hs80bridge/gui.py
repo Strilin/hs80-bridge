@@ -320,6 +320,8 @@ class Frame(wx.Frame):
         else:
             self.speak(tr("say.icue_stopped"))
             self.eq_presets, self.eq_device = [], None
+            # it may have been uninstalled: then the install button is offered
+            wx.CallLater(5000, lambda: threading.Thread(target=self.check_setup, daemon=True).start())
             if self.headset:
                 self.worker.submit(self.headset.take_software_mode)
         self.refresh_controls()
