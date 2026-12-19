@@ -4,6 +4,7 @@ import logging
 import logging.handlers
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import wx
@@ -17,7 +18,9 @@ log = logging.getLogger(__name__)
 
 POLL_MS = 2000  # looking for the headset and for iCUE
 VOLUME_SPEAK_DELAY = 400  # ms after the last wheel step
-RETRY_READ_EVERY = 3  # polls between reads while the headset does not answer
+RETRY_READ_EVERY = 3
+SHORT_PRESS = 1.0  # s; longer presses are not EQ changes
+EQ_SAVE_DELAY = 90  # s; iCUE saves the active preset about 45 s after a change  # polls between reads while the headset does not answer
 
 
 class Frame(wx.Frame):
@@ -36,6 +39,10 @@ class Frame(wx.Frame):
         self.eq_device = None
         self.eq_presets = []
         self.eq_bands = {}
+        self.eq_active = None  # preset id we believe is active
+        self.eq_saved_time = None  # time of iCUE's last saved profile we have seen
+        self.last_eq_press = 0.0
+        self.button_down_at = None
         self.last_spoken_battery = None
         self.volume_timer = None
         self.poll_count = 0
@@ -146,6 +153,8 @@ class Frame(wx.Frame):
         elif link != self.link_state:
             self.link_state = link
             self.speak(tr("say.switched_off") if link == "off" else tr("say.no_device"))
+        if self.icue_running and self.eq_presets:
+            self.sync_eq_from_file()
         self.refresh_audio()
         self.refresh_status()
 
@@ -239,6 +248,13 @@ class Frame(wx.Frame):
                 self.volume_timer = wx.CallLater(VOLUME_SPEAK_DELAY, self.speak_volume)
         elif kind == "button":
             log.info("button %s", "pressed" if value else "released")
+            if value:
+                self.button_down_at = time.monotonic()
+            elif self.button_down_at is not None:
+                held = time.monotonic() - self.button_down_at
+                self.button_down_at = None
+                if held < SHORT_PRESS:
+                    self.on_short_press()
 
     def on_property(self, prop, value):
         if prop == bragi.PROP_MIC_SWITCH:
@@ -246,6 +262,9 @@ class Frame(wx.Frame):
             self.info["mic_up"] = up
             if self.headset and self.headset.software_mode_owned:
                 self.audio.set_mic_muted(up)  # iCUE does this itself when it runs
+            # iCUE mutes about half a second after the boom moves; show it then
+            wx.CallLater(1500, self.refresh_audio)
+            log.info("microphone %s", "raised" if up else "lowered")
             if self.config["announce_mic"] and (not self.icue_running
                                                 or self.config["announce_mic_with_icue"]):
                 self.speak(tr("say.mic_off" if up else "say.mic_on"), interrupt=True)
@@ -272,6 +291,39 @@ class Frame(wx.Frame):
             self.speak(tr("say.volume", percent=percent), interrupt=True)
 
     # --- equalizer through iCUE --------------------------------------------------------------
+    def on_short_press(self):
+        """iCUE moves to the next EQ preset on a short press of the dial; it says nothing,
+        and saves the change only much later, so we follow its order ourselves."""
+        if not self.icue_running or not self.eq_presets or self.eq_active is None:
+            return
+        ids = [pid for pid, _ in self.eq_presets]
+        if self.eq_active not in ids:
+            return
+        index = (ids.index(self.eq_active) + 1) % len(ids)
+        self.eq_active = ids[index]
+        self.last_eq_press = time.monotonic()
+        name = self.eq_presets[index][1]
+        log.info("dial press, EQ now %s", name)
+        self.eq.SetSelection(index)
+        self.show_bands(self.eq_active)
+        self.speak(tr("say.eq", name=name), interrupt=True)
+
+    def sync_eq_from_file(self):
+        """Take over what iCUE saved, unless the user pressed the dial since it was written."""
+        saved = icue.saved_active_preset()
+        if not saved or saved[1] == self.eq_saved_time:
+            return
+        self.eq_saved_time = saved[1]
+        if time.monotonic() - self.last_eq_press < EQ_SAVE_DELAY:
+            return
+        if saved[0] != self.eq_active:
+            log.info("EQ from iCUE profile: %s", saved[0])
+            self.eq_active = saved[0]
+            ids = [pid for pid, _ in self.eq_presets]
+            if saved[0] in ids and wx.Window.FindFocus() is not self.eq:
+                self.eq.SetSelection(ids.index(saved[0]))
+                self.show_bands(saved[0])
+
     def load_eq(self):
         if not self.icue_running:
             return
@@ -289,7 +341,9 @@ class Frame(wx.Frame):
 
     def on_eq_loaded(self, device, presets, bands):
         self.eq_device, self.eq_presets, self.eq_bands = device, presets, bands
+        self.eq_saved_time = None
         self.refresh_controls()
+        self.sync_eq_from_file()
 
     def on_eq(self, _event):
         index = self.eq.GetSelection()
@@ -297,6 +351,8 @@ class Frame(wx.Frame):
             return
         preset_id, name = self.eq_presets[index]
         self.show_bands(preset_id)
+        self.eq_active = preset_id
+        self.last_eq_press = time.monotonic()
 
         def work():
             # The screen reader already reads the list item, so success is silent.
@@ -387,7 +443,9 @@ class Frame(wx.Frame):
     def refresh_audio(self):
         """Follow changes made elsewhere (iCUE, Windows), but not under the user's hands."""
         focus = wx.Window.FindFocus()
-        if self.sidetone_on is not focus and self.audio.sidetone_on() is not None:
+        # Check boxes always follow (the user cannot be in the middle of changing one);
+        # sliders only when they do not have the focus.
+        if self.audio.sidetone_on() is not None:
             self.sidetone_on.SetValue(self.audio.sidetone_on())
         db = self.audio.sidetone_db()
         if self.sidetone_level is not focus and db is not None:
@@ -396,7 +454,7 @@ class Frame(wx.Frame):
         if self.mic_level is not focus and mic is not None:
             self.mic_level.SetValue(mic)
         muted = self.audio.mic_muted()
-        if self.mic_muted is not focus and muted is not None:
+        if muted is not None:
             self.mic_muted.SetValue(muted)
 
     def refresh_controls(self):

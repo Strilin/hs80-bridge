@@ -141,3 +141,27 @@ def preset_bands() -> dict:
             except (TypeError, ValueError):
                 continue
     return bands
+
+
+PROFILES_DIR = Path(os.environ.get("APPDATA", "")) / "Corsair" / "CUE5" / "profiles"
+HEADSET_EQ_SELECTOR = "2"  # measured: the HS80's entry in ActiveEqPresetProperty
+
+
+def saved_active_preset():
+    """(preset id, file time) of the active headset EQ preset as iCUE last saved it, or None.
+    iCUE writes the profile file roughly 45 seconds after a change, so this lags behind."""
+    try:
+        files = sorted(PROFILES_DIR.glob("*.cueprofiledata"), key=lambda p: p.stat().st_mtime)
+    except OSError:
+        return None
+    for path in reversed(files):
+        try:
+            mtime = path.stat().st_mtime
+            root = ET.parse(path).getroot()
+        except (OSError, ET.ParseError):
+            continue
+        for data in root.iter("data"):
+            preset, selector = data.find("activePresetId"), data.find("selector")
+            if preset is not None and selector is not None and selector.text == HEADSET_EQ_SELECTOR:
+                return preset.text, mtime
+    return None
